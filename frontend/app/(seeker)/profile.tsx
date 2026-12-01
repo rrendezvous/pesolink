@@ -15,6 +15,7 @@ import { birthDateError } from '../../src/utils/dates';
 import { Colors, Spacing, FontSize, Radius, StatusColors } from '../../src/constants/theme';
 import { orderSkillCategories } from '../../src/utils/skills';
 import { setUnsavedChangesGuard, confirmLeave, hasUnsavedChanges } from '../../src/utils/unsavedChanges';
+import { downloadNsrpPdf } from '../../src/utils/nsrpPdf';
 
 
 // Everything Save Profile stores (profile fields, NSRP form data, selected skills), as one comparable value.
@@ -115,6 +116,19 @@ export default function ProfileScreen() {
   const [savedFilled, setSavedFilled] = useState<number | null>(null);
   const [nsrp, setNsrp] = useState<{ status: string; notes?: string | null }>({ status: 'not_submitted' });
   const [submitting, setSubmitting] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  // The PDF is made from the SAVED profile, so unsaved edits would be missing from it.
+  const handleDownloadPdf = async () => {
+    if (hasUnsavedChanges()) {
+      Alert.alert('Save first', 'The NSRP form PDF uses your saved profile. Tap Save Profile first so your latest changes are included.');
+      return;
+    }
+    setDownloadingPdf(true);
+    const error = await downloadNsrpPdf('/nsrp-pdf/link');
+    setDownloadingPdf(false);
+    if (error) Alert.alert('Could not download', error);
+  };
   const [certified, setCertified] = useState(false);
   // Set when the profile could not be loaded: the form is hidden so a blank or outdated form is never saved
   // over the saved profile (saving replaces every field and the skills list).
@@ -434,6 +448,20 @@ export default function ProfileScreen() {
               <Ionicons name="scan-outline" size={18} color={Colors.primary} />
               <Text style={styles.ocrLinkText}>Fill from a scanned NSRP form (OCR Assistant, optional)</Text>
               <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              testID="profile-download-nsrp-pdf"
+              onPress={handleDownloadPdf}
+              disabled={downloadingPdf}
+              style={styles.ocrLink}
+              accessibilityRole="button"
+            >
+              <Ionicons name="document-text-outline" size={18} color={Colors.primary} />
+              <Text style={styles.ocrLinkText}>
+                {downloadingPdf ? 'Preparing your NSRP form...' : 'Download NSRP Form 1 (PDF) with your saved answers'}
+              </Text>
+              <Ionicons name="download-outline" size={16} color={Colors.primary} />
             </TouchableOpacity>
           </Card>
 

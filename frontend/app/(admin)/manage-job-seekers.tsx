@@ -14,6 +14,7 @@ import { NsrpProfileView, NsrpRequirements, Section } from '../../src/components
 import { nsrpCountChanged } from '../../src/utils/adminBadge';
 import { api, getApiError } from '../../src/api/client';
 import { confirmAction } from '../../src/utils/confirm';
+import { downloadNsrpPdf } from '../../src/utils/nsrpPdf';
 import { currentStatus, NSRP_STATUS_LABELS, NSRP_OPEN_STATUSES } from '../../src/utils/referral';
 import { Colors, Spacing, FontSize, Radius, Shadow, StatusColors } from '../../src/constants/theme';
 
@@ -48,6 +49,7 @@ export default function NsrpVerification() {
   const [programOther, setProgramOther] = useState('');
   const [forms, setForms] = useState<any[] | null>(null);
   const [formsLoading, setFormsLoading] = useState(false);
+  const [pdfLoading, setPdfLoading] = useState(false);
 
   const load = async () => {
     try {
@@ -306,6 +308,22 @@ export default function NsrpVerification() {
                         right={[...(profile.peso_assessment.programs || []), profile.peso_assessment.other].filter(Boolean).join(', ') || 'None marked'}
                       />
                     )}
+
+                    <Section title="NSRP Form 1 (PDF)">
+                      <Text style={styles.appMeta}>The official form with this job seeker&apos;s saved answers. Signature and Date stay blank.</Text>
+                      <Button
+                        testID="admin-download-nsrp-pdf"
+                        title="Download NSRP Form 1 (PDF)"
+                        variant="secondary"
+                        loading={pdfLoading}
+                        onPress={async () => {
+                          setPdfLoading(true);
+                          const error = await downloadNsrpPdf(`/nsrp-pdf/link/${profile.id}`);
+                          setPdfLoading(false);
+                          if (error) Alert.alert('Could not download', error);
+                        }}
+                      />
+                    </Section>
 
                     <Section title="Uploaded NSRP Form">
                       {!detail.uploaded_form_count ? (
