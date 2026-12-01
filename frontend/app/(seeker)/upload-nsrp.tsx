@@ -131,6 +131,8 @@ export default function UploadNSRP() {
   const [uploading, setUploading] = useState(false);
   const [extracting, setExtracting] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // Earlier scans this job seeker already confirmed into the profile (for the double-entry warning).
+  const [scanHistory, setScanHistory] = useState<{ confirmed_uploads: number; last_confirmed_at: string | null } | null>(null);
 
   // Only state setters and refs inside, so these keep one identity across renders.
   const resetReview = useCallback(() => {
@@ -179,6 +181,9 @@ export default function UploadNSRP() {
         setSavedProfile(next);
       })
       .catch(() => setSavedProfile(null));
+    api.get('/nsrp/scan-history')
+      .then((res) => setScanHistory(res.data))
+      .catch(() => setScanHistory(null));
   }, [clearAll]));
 
   const imageMimeType = (asset: ImagePicker.ImagePickerAsset) => {
@@ -299,11 +304,32 @@ export default function UploadNSRP() {
     }
   };
 
-  const uploadAndExtract = async () => {
+  // Panel revision (Dec 2026): a job seeker who already confirmed a scanned form is warned before a new
+  // scan starts (before the photo is uploaded), because scanning the same form again may be a double entry.
+  // Pages added to the same review (page 2 after page 1) are not asked again.
+  const lastScanDate = scanHistory?.last_confirmed_at ? new Date(scanHistory.last_confirmed_at).toLocaleDateString() : null;
+  const uploadAndExtract = () => {
     if (!imageBase64) {
       Alert.alert('No image', 'Please pick or capture an NSRP form first.');
       return;
     }
+    if (!extractedRef.current && (scanHistory?.confirmed_uploads || 0) > 0) {
+      Alert.alert(
+        'Already Scanned Before',
+        `You already saved a scanned NSRP form to your profile${lastScanDate ? ` (last on ${lastScanDate})` : ''}. `
+          + 'Scanning the same form again may be a double entry. If you continue, nothing is saved until you review the '
+          + 'new reading and tap Confirm and Save; the fields it reads then replace the same fields in your profile.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Scan Anyway', onPress: () => { runUploadAndExtract(); } },
+        ],
+      );
+      return;
+    }
+    runUploadAndExtract();
+  };
+
+  const runUploadAndExtract = async () => {
     setUploading(true);
     setOcrSuccess(null);
     setOcrStatus('');
@@ -409,6 +435,11 @@ export default function UploadNSRP() {
           <View style={styles.body}>
             <Card style={styles.captureCard}>
               <Text style={styles.section}>Step 1: Capture or select form</Text>
+              {(scanHistory?.confirmed_uploads || 0) > 0 && !extracted && (
+                <Text testID="scan-history-note" style={styles.scanHistoryNote}>
+                  {`You already saved a scanned NSRP form${lastScanDate ? ` on ${lastScanDate}` : ''}. Scan again only if you need to update your answers; scanning the same form twice may be a double entry.`}
+                </Text>
+              )}
               {imageUri ? (
                 <Image source={{ uri: imageUri }} style={styles.preview} resizeMode="contain" />
               ) : (
@@ -532,6 +563,10 @@ export default function UploadNSRP() {
 }
 
 const styles = StyleSheet.create({
+  scanHistoryNote: {
+    color: StatusColors.needs_revision.text, backgroundColor: StatusColors.needs_revision.bg,
+    borderRadius: Radius.sm, padding: Spacing.sm, fontSize: FontSize.xs, fontWeight: '700', marginBottom: Spacing.sm,
+  },
   container: { flex: 1, backgroundColor: Colors.lightBg },
   content: { paddingBottom: 0 },
   header: {

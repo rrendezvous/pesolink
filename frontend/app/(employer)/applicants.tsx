@@ -7,7 +7,8 @@ import {
   View, Text, StyleSheet, FlatList, Alert, Modal, TouchableOpacity, ScrollView, RefreshControl,
 } from 'react-native';
 import { useLocalSearchParams, useFocusEffect, useRouter } from 'expo-router';
-import { Card, Button, StatusBadge, EmptyState, Row, Chip } from '../../src/components/ui';
+import { Card, Button, StatusBadge, EmptyState, Row, Chip, Input } from '../../src/components/ui';
+import { matchesPreferred } from '../../src/utils/locations';
 import { api, getApiError } from '../../src/api/client';
 import { jobState, JOB_STATE_LABELS } from '../../src/utils/jobs';
 import { Ionicons } from '@expo/vector-icons';
@@ -122,7 +123,21 @@ export default function Applicants() {
       ],
     );
   };
-  const visibleApplicants = statusFilter ? applicants.filter((a) => a.application_status === statusFilter) : applicants;
+  // Sort by preferred location (panel revision, Dec 2026). "Newest" is the usual order (newest application first).
+  // "Preferred location" puts first the applicants whose preferred work locations include a place: the job's
+  // city to start with, and the employer may type another. Nothing is hidden; only a "Prefers this location" tag
+  // is shown. The choice belongs to one job post (same pattern as the status filter).
+  const [sort, setSort] = useState<{ jobId?: string; on: boolean; place: string }>({ on: false, place: '' });
+  const sortOn = sort.jobId === jobId && sort.on;
+  const jobCity = String(jobInfo?.location || '').split(',')[0].trim();
+  const sortPlace = sortOn ? sort.place.trim() : '';
+  const sortByLocation = !!sortPlace;
+  const applicantPlaces = (a: any) => [...(a.preferred_local_locations || []), ...(a.preferred_overseas_locations || [])];
+  const prefersPlace = (a: any) => !!sortPlace && applicantPlaces(a).some((p: string) => matchesPreferred(sortPlace, [p]));
+  const filteredApplicants = statusFilter ? applicants.filter((a) => a.application_status === statusFilter) : applicants;
+  const visibleApplicants = sortByLocation
+    ? [...filteredApplicants.filter(prefersPlace), ...filteredApplicants.filter((a) => !prefersPlace(a))]
+    : filteredApplicants;
 
   const vacancies = Number(jobInfo?.vacancies) || 0;
   const hiredCount = countFor('hired');
@@ -278,6 +293,53 @@ export default function Applicants() {
             ))}
           </ScrollView>
             )}
+            {applicants.length > 1 && (
+              <>
+                <View style={styles.sortRow}>
+                  <Text style={styles.sortLabel}>Sort</Text>
+                  <Chip testID="app-sort-default" label="Newest" active={!sortOn} onPress={() => setSort({ jobId, on: false, place: sort.place })} />
+                  <Chip
+                    testID="app-sort-location"
+                    label="Preferred location"
+                    active={sortOn}
+                    onPress={() => setSort({ jobId, on: true, place: sort.jobId === jobId && sort.place ? sort.place : jobCity })}
+                  />
+                </View>
+                {sortOn && (
+                  <View style={styles.placeBox}>
+                    <Text style={styles.placeLabel}>Place</Text>
+                    <View style={styles.placeRow}>
+                      <View style={{ flex: 1 }}>
+                        <Input
+                          testID="app-sort-place"
+                          value={sort.place}
+                          onChangeText={(t) => setSort({ jobId, on: true, place: t })}
+                          placeholder="Type a place, e.g. Opol"
+                        />
+                      </View>
+                      {!!sort.place && (
+                        <TouchableOpacity
+                          testID="app-sort-place-clear"
+                          onPress={() => setSort({ jobId, on: true, place: '' })}
+                          style={styles.placeClear}
+                          accessibilityRole="button"
+                          accessibilityLabel="Clear place"
+                        >
+                          <Ionicons name="close-circle" size={22} color={Colors.gray} />
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                    <Text testID="app-sort-place-hint" style={styles.placeHint}>
+                      {!sortPlace
+                        ? 'Type a place to sort by.'
+                        : filteredApplicants.some(prefersPlace)
+                          ? 'Applicants who prefer this place are shown first.'
+                          : 'No applicant here lists this place as a preferred work location, so the order is unchanged.'}
+                    </Text>
+                  </View>
+                )}
+              </>
+            )}
           </View>
         }
         ListEmptyComponent={!isCurrent ? loadingOrError : (
@@ -305,6 +367,9 @@ export default function Applicants() {
                 </View>
                 <View style={styles.badgeStack}>
                   <StatusBadge status={item.application_status} />
+                  {sortByLocation && prefersPlace(item) && (
+                    <Text testID={`applicant-prefers-${item.application_id}`} style={styles.prefersTag}>Prefers this location</Text>
+                  )}
                 </View>
               </View>
               {item.total_required_skills > 0 ? (
@@ -448,6 +513,14 @@ function SkillList({
 }
 
 const styles = StyleSheet.create({
+  sortRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: Spacing.sm },
+  sortLabel: { fontSize: FontSize.xs, fontWeight: '800', color: Colors.gray, marginRight: 6, textTransform: 'uppercase' },
+  placeBox: { marginBottom: Spacing.sm },
+  placeLabel: { fontSize: FontSize.xs, fontWeight: '800', color: Colors.gray, textTransform: 'uppercase', marginBottom: 4 },
+  placeRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  placeClear: { paddingHorizontal: 8, paddingTop: 13 },
+  placeHint: { fontSize: FontSize.xs, color: Colors.gray, marginTop: -8 },
+  prefersTag: { fontSize: FontSize.xs, fontWeight: '800', color: Colors.primary, marginTop: 4, textAlign: 'right' },
   container: { flex: 1, backgroundColor: Colors.lightBg },
   header: {
     paddingHorizontal: Spacing.lg,

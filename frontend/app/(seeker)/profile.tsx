@@ -7,13 +7,14 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect, useNavigation } from 'expo-router';
-import { Button, Input, Card, Chip, StatusBadge } from '../../src/components/ui';
-import { NsrpForm } from '../../src/components/NsrpForm';
+import { Button, Input, Card, StatusBadge } from '../../src/components/ui';
+import { NsrpForm, educationOrderProblems } from '../../src/components/NsrpForm';
+import { SkillPicker } from '../../src/components/SkillPicker';
+import { NSRP_SKILL_CATEGORY, section8SkillIds } from '../../src/utils/skills';
 import { api, getApiError } from '../../src/api/client';
 import { nsrpStatusMessage, sentBackMessage } from '../../src/utils/referral';
 import { birthDateError } from '../../src/utils/dates';
 import { Colors, Spacing, FontSize, Radius, StatusColors } from '../../src/constants/theme';
-import { orderSkillCategories } from '../../src/utils/skills';
 import { setUnsavedChangesGuard, confirmLeave, hasUnsavedChanges } from '../../src/utils/unsavedChanges';
 import { downloadNsrpPdf } from '../../src/utils/nsrpPdf';
 
@@ -72,30 +73,32 @@ const hasText = (value: any) => String(value ?? '').trim().length > 0;
 const hasAny = (...values: any[]) => values.some(hasText);
 const anyRowFilled = (rows: any[]) => rows.some((r) => r && Object.values(r).some(hasText));
 
-function getMissingReferralFields(form: any, full: Record<string, any>, selectedSkills: Set<number>) {
+// The 19 required NSRP items (same list as the server: backend/services/nsrpProfileValidation.js).
+function getMissingRequiredItems(form: any, full: Record<string, any>, selectedSkills: Set<number>) {
   const checks = [
-    { label: 'First name', ok: hasText(form.first_name) },
-    { label: 'Last name', ok: hasText(form.last_name) },
-    { label: 'Date of birth', ok: hasText(form.date_of_birth) },
-    { label: 'Place of birth', ok: hasText(full.place_of_birth) },
-    { label: 'Sex', ok: hasText(form.gender) },
-    { label: 'Civil status', ok: hasText(form.civil_status) },
-    { label: 'Contact number or cellphone number', ok: hasAny(form.contact_number, full.cell_phone_number, full.landline_number) },
-    { label: 'Present address or house/street/barangay', ok: hasAny(form.address, full.house_street) && hasAny(form.address, full.barangay) },
-    { label: 'City/Municipality', ok: hasText(form.city) },
-    { label: 'Province', ok: hasText(form.province) },
-    { label: 'Employment status', ok: hasText(form.employment_status) },
-    { label: 'Employment type', ok: hasText(full.employment_type) },
-    { label: 'Actively looking for work', ok: hasText(full.looking_for_work) },
-    { label: 'Willing to work immediately', ok: hasText(full.willing_to_work_immediately) },
-    { label: '4Ps beneficiary answer', ok: hasText(full.four_ps_beneficiary) },
-    { label: 'Educational background', ok: hasAny(form.education_level, form.course, full.elementary_background, full.secondary_background, full.tertiary_background, full.graduate_studies_background) || anyRowFilled(Object.values(full.education || {})) },
-    { label: 'Preferred occupation', ok: hasAny(form.preferred_occupation, full.preferred_occupations, ...(full.preferred_occupation_list || [])) },
-    { label: 'Preferred work location', ok: hasAny(full.preferred_work_location, full.preferred_local_locations, full.preferred_overseas_locations, ...(full.local_location_list || []), ...(full.overseas_location_list || [])) },
-    { label: 'At least one skill, training, or work experience', ok: selectedSkills.size > 0 || hasAny(full.other_skills_acquired, full.trainings, full.eligibility_license, full.work_experience) || anyRowFilled([...(full.training_rows || []), ...(full.work_rows || []), ...(full.eligibility_rows || []), ...(full.license_rows || [])]) },
+    { key: 'first_name', label: 'First name', ok: hasText(form.first_name) },
+    { key: 'last_name', label: 'Last name', ok: hasText(form.last_name) },
+    { key: 'date_of_birth', label: 'Date of birth', ok: hasText(form.date_of_birth) },
+    { key: 'place_of_birth', label: 'Place of birth', ok: hasText(full.place_of_birth) },
+    { key: 'gender', label: 'Sex', ok: hasText(form.gender) },
+    { key: 'civil_status', label: 'Civil status', ok: hasText(form.civil_status) },
+    { key: 'contact_number', label: 'Contact number or cellphone number', ok: hasAny(form.contact_number, full.cell_phone_number, full.landline_number) },
+    { key: 'address', label: 'Present address or house/street/barangay', ok: hasAny(form.address, full.house_street) && hasAny(form.address, full.barangay) },
+    { key: 'city', label: 'City/Municipality', ok: hasText(form.city) },
+    { key: 'province', label: 'Province', ok: hasText(form.province) },
+    { key: 'employment_status', label: 'Employment status', ok: hasText(form.employment_status) },
+    { key: 'employment_type', label: 'Employment type', ok: hasText(full.employment_type) },
+    { key: 'looking_for_work', label: 'Actively looking for work', ok: hasText(full.looking_for_work) },
+    { key: 'willing_to_work_immediately', label: 'Willing to work immediately', ok: hasText(full.willing_to_work_immediately) },
+    { key: 'four_ps_beneficiary', label: '4Ps beneficiary answer', ok: hasText(full.four_ps_beneficiary) },
+    { key: 'education', label: 'Educational background', ok: hasAny(form.education_level, form.course, full.elementary_background, full.secondary_background, full.tertiary_background, full.graduate_studies_background) || anyRowFilled(Object.values(full.education || {})) },
+    { key: 'preferred_occupation', label: 'Preferred occupation', ok: hasAny(form.preferred_occupation, full.preferred_occupations, ...(full.preferred_occupation_list || [])) },
+    { key: 'preferred_work_location', label: 'Preferred work location', ok: hasAny(full.preferred_work_location, full.preferred_local_locations, full.preferred_overseas_locations, ...(full.local_location_list || []), ...(full.overseas_location_list || [])) },
+    { key: 'skills', label: 'At least one skill, training, or work experience', ok: selectedSkills.size > 0 || hasAny(full.other_skills_acquired, full.trainings, full.eligibility_license, full.work_experience) || anyRowFilled([...(full.training_rows || []), ...(full.work_rows || []), ...(full.eligibility_rows || []), ...(full.license_rows || [])]) },
   ];
-  return checks.filter((check) => !check.ok).map((check) => check.label);
+  return checks.filter((check) => !check.ok).map(({ key, label }) => ({ key, label }));
 }
+const REQUIRED_MESSAGE = 'Required.';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -117,6 +120,8 @@ export default function ProfileScreen() {
   const [nsrp, setNsrp] = useState<{ status: string; notes?: string | null }>({ status: 'not_submitted' });
   const [submitting, setSubmitting] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  // After a Save/Submit try with blanks, the form marks each required item that is still blank.
+  const [showRequired, setShowRequired] = useState(false);
 
   // The PDF is made from the SAVED profile, so unsaved edits would be missing from it.
   const handleDownloadPdf = async () => {
@@ -260,6 +265,21 @@ export default function ProfileScreen() {
   };
 
 
+  // Panel revision (Dec 2026): Save and Submit both stop while a required item is blank or the education
+  // levels are out of order. The server still checks the same 19 items before a submission.
+  const blockedByRequired = () => {
+    const missing = getMissingRequiredItems(form, nsrpFullData, selectedSkills).map((m) => m.label);
+    const order = educationOrderProblems(nsrpFullData);
+    if (!missing.length && !order.length) return false;
+    setShowRequired(true);
+    const lines = [...missing.map((m) => `- ${m}`), ...order.map((o) => `- ${o}`)];
+    Alert.alert(
+      'Complete the required items',
+      `Fill in these first (marked in the form):\n\n${lines.slice(0, 10).join('\n')}${lines.length > 10 ? `\n- ${lines.length - 10} more` : ''}`,
+    );
+    return true;
+  };
+
   const handleSubmitToPeso = async () => {
     // Only after a successful load, and one save at a time: Save and Submit both replace the saved profile and skills.
     if (loading || loadError || saving || submitting) return;
@@ -272,6 +292,7 @@ export default function ProfileScreen() {
       Alert.alert('Check Date of Birth', dobProblem);
       return;
     }
+    if (blockedByRequired()) return;
     setSubmitting(true);
     try {
       await saveProfileDraft();
@@ -304,6 +325,7 @@ export default function ProfileScreen() {
       Alert.alert('Check Date of Birth', dobProblem);
       return;
     }
+    if (blockedByRequired()) return;
     setSaving(true);
     try {
       const changedTo = await saveProfileDraft();
@@ -317,13 +339,11 @@ export default function ProfileScreen() {
     }
   };
 
-  const skillsByCategory: Record<string, any[]> = {};
-  for (const sk of allSkills) {
-    const cat = sk.category || 'Other';
-    if (!skillsByCategory[cat]) skillsByCategory[cat] = [];
-    skillsByCategory[cat].push(sk);
-  }
-  const missingReferralFields = getMissingReferralFields(form, nsrpFullData, selectedSkills);
+  const missingRequired = getMissingRequiredItems(form, nsrpFullData, selectedSkills);
+  const missingReferralFields = missingRequired.map((m) => m.label);
+  const requiredMarks = showRequired
+    ? Object.fromEntries(missingRequired.map((m) => [m.key, REQUIRED_MESSAGE])) as Record<string, string>
+    : undefined;
   const requiredReferralCount = 19;
   const filledReferralCount = requiredReferralCount - missingReferralFields.length;
 
@@ -381,7 +401,7 @@ export default function ProfileScreen() {
             </View>
             {savedFilled !== null && savedFilled !== filledReferralCount && (
               <Text testID="unsaved-progress-note" style={styles.unsavedNote}>
-                Not saved yet: Home shows {savedFilled}/{requiredReferralCount} until you tap Save Profile.
+                Not saved yet: Home shows {savedFilled}/{requiredReferralCount} until your profile is saved.
               </Text>
             )}
             <View style={styles.progressTrack}>
@@ -395,7 +415,7 @@ export default function ProfileScreen() {
             </View>
             {missingReferralFields.length > 0 ? (
               <View style={styles.missingBox}>
-                <Text style={styles.requirementsIntro}>Complete these before submitting to PESO:</Text>
+                <Text style={styles.requirementsIntro}>Complete these before you can save or submit to PESO:</Text>
                 {missingReferralFields.slice(0, 8).map((field) => (
                   <Text key={field} style={styles.missingItem}>- {field}</Text>
                 ))}
@@ -473,30 +493,30 @@ export default function ProfileScreen() {
               setNsrpFullData(nextFull as any);
             }}
             idPrefix="prof"
+            required={requiredMarks}
           />
 
           <ProfileSection title="Additional Information (not on the NSRP form)">
             <Input testID="prof-exp" label="Years of Work Experience" value={form.years_of_experience} onChangeText={(v) => setField('years_of_experience', v)} keyboardType="number-pad" />
           </ProfileSection>
 
-          <ProfileSection title="Skills">
-            <Text style={styles.help}>Tap to select skills you have. These are used for rule-based job matching only.</Text>
-            {orderSkillCategories(Object.keys(skillsByCategory)).map((cat) => (
-              <View key={cat} style={{ marginTop: Spacing.sm }}>
-                <Text style={styles.catLabel}>{cat}</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                  {skillsByCategory[cat].map((sk) => (
-                    <Chip
-                      key={sk.id}
-                      testID={`skill-${sk.id}`}
-                      label={sk.skill_name}
-                      active={selectedSkills.has(sk.id)}
-                      onPress={() => toggleSkill(sk.id)}
-                    />
-                  ))}
-                </View>
-              </View>
-            ))}
+          <ProfileSection title="Skills for Job Matching *">
+            {/* One helper line. The amber line appears only after a Save/Submit try while the required item is
+                missing (a skill here, or a training, eligibility/license, work experience or Section VIII answer). */}
+            <Text style={styles.help}>Tap the skills you have. Skills you ticked in NSRP Section VIII are added automatically.</Text>
+            {!!requiredMarks?.skills && (
+              <Text testID="prof-skills-required" style={styles.requiredNote}>
+                Required: pick at least one skill, or fill in NSRP Section V, VI, VII or VIII.
+              </Text>
+            )}
+            <SkillPicker
+              skills={allSkills}
+              selected={selectedSkills}
+              onToggle={toggleSkill}
+              testIDPrefix="skill"
+              fromSection8={section8SkillIds(nsrpFullData, allSkills)}
+              hideCategory={NSRP_SKILL_CATEGORY}
+            />
           </ProfileSection>
 
           <View style={{ marginVertical: Spacing.md }}>
@@ -582,6 +602,7 @@ const styles = StyleSheet.create({
   noticeText: { fontSize: FontSize.sm, color: Colors.gray, lineHeight: 20, marginBottom: Spacing.md },
   requirementsCard: { backgroundColor: '#FEF3C7', borderColor: Colors.warning, borderWidth: 1, marginTop: Spacing.sm, marginBottom: Spacing.md },
   readyCard: { backgroundColor: Colors.cardHighlight, borderColor: Colors.primarySoft, borderWidth: 1, marginTop: Spacing.sm, marginBottom: Spacing.md },
+  requiredNote: { fontSize: FontSize.xs, fontWeight: '700', color: StatusColors.needs_revision.text, marginTop: 4, marginBottom: Spacing.xs },
   unsavedNote: { fontSize: FontSize.xs, color: StatusColors.needs_revision.text, marginBottom: Spacing.xs },
   requirementsIntro: { fontSize: FontSize.xs, color: '#92400E', fontWeight: '900', marginBottom: 6 },
   missingItem: { fontSize: FontSize.xs, color: '#92400E', lineHeight: 18, fontWeight: '700' },
@@ -599,7 +620,6 @@ const styles = StyleSheet.create({
   sectionCard: { marginBottom: Spacing.md, borderRadius: Radius.lg },
   formTitle: { fontSize: FontSize.md, fontWeight: '900', color: Colors.textDark, marginBottom: Spacing.md },
   help: { fontSize: FontSize.xs, color: Colors.gray, marginBottom: 4, lineHeight: 18 },
-  catLabel: { fontSize: FontSize.xs, color: Colors.primary, fontWeight: '900', marginBottom: 6, textTransform: 'uppercase' },
   selectLabel: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.textDark, marginBottom: 6 },
   optBtn: { borderWidth: 1, borderRadius: Radius.pill, paddingHorizontal: 12, paddingVertical: 7, marginRight: 6, marginBottom: 6 },
   twoColumn: { flexDirection: 'row' },

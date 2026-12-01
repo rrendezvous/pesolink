@@ -2,6 +2,8 @@
 // Employer Routes - profile, jobs, applicants, status updates
 // ============================================================
 const express = require('express');
+const { preferredLocations } = require('../services/preferredLocations');
+const { seekerSkillsForMatching } = require('../services/section8Skills');
 const db = require('../db');
 const { isValidEmail, INVALID_EMAIL_MESSAGE } = require('../services/email');
 const { authenticate, requireRole } = require('../middleware/auth');
@@ -412,7 +414,7 @@ router.get('/jobs/:id/applicants', async (req, res) => {
               js.id AS job_seeker_id, js.first_name, js.middle_name, js.last_name,
               js.contact_number, js.city, js.province, js.education_level, js.course,
               js.years_of_experience, js.employment_status, js.preferred_occupation,
-              js.profile_completed, js.nsrp_status,
+              js.profile_completed, js.nsrp_status, js.nsrp_full_data,
               u.email
        FROM job_applications ja
        JOIN job_seekers js ON js.id = ja.job_seeker_id
@@ -431,35 +433,15 @@ router.get('/jobs/:id/applicants', async (req, res) => {
     );
 
     const applicantIds = applicants.map((applicant) => applicant.job_seeker_id);
-    let seekerSkills = [];
-    if (applicantIds.length > 0) {
-      const [rows] = await db.query(
-        `SELECT jss.job_seeker_id, s.id, s.skill_name, s.category, jss.proficiency_level
-         FROM job_seeker_skills jss
-         JOIN skills s ON s.id = jss.skill_id
-         WHERE jss.job_seeker_id IN (?)`,
-        [applicantIds]
-      );
-      seekerSkills = rows;
-    }
+    // Skills picked from the skills list + skills from ticked NSRP Section VIII boxes (services/section8Skills.js).
+    const skillsBySeeker = await seekerSkillsForMatching(db, applicantIds);
 
-    const skillsBySeeker = new Map();
-    for (const skill of seekerSkills) {
-      if (!skillsBySeeker.has(skill.job_seeker_id)) {
-        skillsBySeeker.set(skill.job_seeker_id, []);
-      }
-      skillsBySeeker.get(skill.job_seeker_id).push({
-        id: skill.id,
-        skill_name: skill.skill_name,
-        category: skill.category,
-        proficiency_level: skill.proficiency_level,
-      });
-    }
-
-    const applicantsWithComparison = applicants.map((applicant) => {
+    const applicantsWithComparison = applicants.map(({ nsrp_full_data: nsrpFullData, ...applicant }) => {
       const applicantSkills = skillsBySeeker.get(applicant.job_seeker_id) || [];
       return {
         ...applicant,
+        // Only the preferred work locations (for "sort by preferred location"), not the NSRP form itself.
+        ...preferredLocations(nsrpFullData),
         applicant_skills: applicantSkills,
         ...buildSkillComparison(requiredSkills, applicantSkills),
       };

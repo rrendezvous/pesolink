@@ -76,7 +76,7 @@ const btn = StyleSheet.create({
 
 export function Input({
   label, value, onChangeText, placeholder, secureTextEntry, keyboardType,
-  multiline, numberOfLines, testID, error, warning, autoCapitalize, editable = true,
+  multiline, numberOfLines, testID, error, warning, warningPrefix = 'Check: ', autoCapitalize, editable = true,
 }: {
   label?: string;
   value: string;
@@ -90,6 +90,8 @@ export function Input({
   error?: string;
   /** Amber "please check" note (needs action, not an error). */
   warning?: string;
+  /** Text before the amber note: "Check: " for OCR hints, '' for a plain required message. */
+  warningPrefix?: string;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   editable?: boolean;
 }) {
@@ -118,7 +120,7 @@ export function Input({
       />
       {error && <Text style={inp.error}>{error}</Text>}
       {!error && !!warning && (
-        <Text testID={testID ? `${testID}-check` : undefined} style={inp.warning}>{`Check: ${warning}`}</Text>
+        <Text testID={testID ? `${testID}-check` : undefined} style={inp.warning}>{`${warningPrefix}${warning}`}</Text>
       )}
     </View>
   );
