@@ -107,6 +107,30 @@ check('employer job list has no job seeker match counts', empList.every((j) => !
 const anaJobs = (await call('GET', '/jobs', anaT)).data.jobs || [];
 check('Ana matches at least one job (demo data)', anaJobs.some((j) => j.matched_count > 0));
 
+console.log('\n=== One sign-in for all roles (role read from the account) ===');
+{
+  const signIn = (body) => call('POST', '/auth/login', null, body);
+  for (const [email, password, role] of [
+    ['maria.santos@example.com', 'Test@123', 'job_seeker'],
+    ['hr@techcorp.ph', 'Test@123', 'employer'],
+    ['admin@peso.gov.ph', 'Admin@123', 'admin'],
+  ]) {
+    const r = await signIn({ email, password });
+    check(`${role}: signs in without choosing a role and gets the ${role} role`, r.status === 200 && r.data?.user?.role === role && !!r.data?.token, JSON.stringify(r.data));
+  }
+  check('older app sending the matching role still works', (await signIn({ email: 'maria.santos@example.com', password: 'Test@123', role: 'job_seeker' })).status === 200);
+  const wrong = await signIn({ email: 'maria.santos@example.com', password: 'Test@123', role: 'admin' });
+  check('older app sending a different role is still refused (403)', wrong.status === 403);
+  check('an invalid role value is refused (400)', (await signIn({ email: 'maria.santos@example.com', password: 'Test@123', role: 'superadmin' })).status === 400);
+  check('missing password -> 400', (await signIn({ email: 'maria.santos@example.com' })).status === 400);
+  const bad = await signIn({ email: 'maria.santos@example.com', password: 'wrong-pass' });
+  const unknown = await signIn({ email: 'nobody.here@example.com', password: 'wrong-pass' });
+  check('wrong password and unknown email give the same 401 message', bad.status === 401 && unknown.status === 401 && bad.data?.error === unknown.data?.error);
+  const job = await signIn({ email: 'maria.santos@example.com', password: 'Test@123' });
+  check("a job seeker's token cannot open admin pages (403)", (await call('GET', '/admin/stats', job.data.token)).status === 403);
+  check("a job seeker's token cannot open employer pages (403)", (await call('GET', '/employer/jobs', job.data.token)).status === 403);
+}
+
 console.log('\n=== NSRP Section VIII ticks count for skill matching ===');
 {
   const { SECTION8_TO_SKILL } = require('../services/section8Skills');
@@ -153,9 +177,16 @@ console.log('\n=== NSRP Section VIII ticks count for skill matching ===');
   const rico = await seekerId(email);
   await conn.query('UPDATE job_seekers SET nsrp_full_data = ? WHERE id = ?', [JSON.stringify({ other_skills_acquired: 'Driver\nTailoring' }), rico]);
   check('older profiles (summary text only) count the same way: 2 matched', (await match()).matched_count === 2);
+  await conn.query('UPDATE job_seekers SET nsrp_full_data = ? WHERE id = ?', [JSON.stringify({ other_skills_acquired: 'Computer Literate\nOthers: screwdriver repair and tailoring of bags' }), rico]);
+  check('free text in an older summary never counts (screwdriver / tailoring inside Others): 0 matched', (await match()).matched_count === 0);
   const adminView = (await call('GET', `/admin/job-seekers/${rico}/profile`, adminT)).data;
   const adminSkills = adminView?.skills || adminView?.profile?.skills || [];
-  check('admin profile view lists the Section VIII skills, marked', adminSkills.some((k) => k.skill_name === 'Driving' && k.from_section8 === true), JSON.stringify(adminSkills).slice(0, 200));
+  // Rico's summary is now "Computer Literate" + an Others line: the admin sees Computer Literacy, marked, and nothing from the free text.
+  check('admin profile view lists the Section VIII skills, marked (no free-text skills)', adminSkills.length === 1 && adminSkills[0].skill_name === 'Computer Literacy' && adminSkills[0].from_section8 === true, JSON.stringify(adminSkills).slice(0, 200));
+  const tJose = (await call('POST', '/auth/register', null, { email: `jose.${Date.now()}@example.com`, password: 'Test@123', role: 'job_seeker', profile: { first_name: 'José', last_name: 'Peña' } })).data.token;
+  const link = (await call('POST', '/nsrp-pdf/link', tJose)).data.url;
+  const pdfRes = await fetch(BASE.replace(/\/api$/, '') + link);
+  check('PDF file name keeps Ñ and accents as plain letters (NSRP-Form-1-PENA-JOSE.pdf)', /filename="NSRP-Form-1-PENA-JOSE\.pdf"/.test(pdfRes.headers.get('content-disposition') || ''), pdfRes.headers.get('content-disposition'));
   const [[saved]] = await conn.query('SELECT COUNT(*) n FROM job_seeker_skills WHERE job_seeker_id = ?', [rico]);
   check('nothing new is saved in job_seeker_skills', Number(saved.n) === 0);
 }

@@ -65,8 +65,10 @@ export function section8Ticks(full: Record<string, any> | null | undefined): str
     const ticked = data.other_skills_checked.map((s: any) => String(s).trim().toLowerCase());
     return SECTION8_ITEMS.filter((item) => ticked.includes(item.toLowerCase()));
   }
-  const legacy = String(data.other_skills_acquired || '').toLowerCase();
-  return SECTION8_ITEMS.filter((item) => legacy.includes(item.toLowerCase()));
+  // Whole items of the summary only ("Driver" counts; "Others: screwdriver repair" and other free text do not).
+  const items = String(data.other_skills_acquired || '').split(/\n|,|;/)
+    .map((s) => s.trim().toLowerCase()).filter((s) => s && !s.startsWith('others:'));
+  return SECTION8_ITEMS.filter((item) => items.includes(item.toLowerCase()));
 }
 
 /** Skill id -> the Section VIII box it comes from, for the boxes ticked in `full`. */

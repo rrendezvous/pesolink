@@ -275,7 +275,11 @@ function drawPage2(p, full) {
     tailoring: [415.7, 484.9], others: [415.7, 498.4],
   };
   const checked = Array.isArray(full.other_skills_checked) ? full.other_skills_checked.map(lower)
-    : Object.keys(skillBoxes).filter((s) => s !== 'others' && lower(full.other_skills_acquired).includes(s));
+    // Older profiles: whole items of the summary only; the "Others: ..." free text never ticks a box.
+    : (() => {
+      const items = String(full.other_skills_acquired || '').split(/\n|,|;/).map(lower).filter((s) => s && !s.startsWith('others:'));
+      return Object.keys(skillBoxes).filter((s) => s !== 'others' && items.includes(s));
+    })();
   for (const s of checked) if (skillBoxes[s]) p.tick(...skillBoxes[s]);
   if (has(full.other_skills_other)) {
     p.tick(...skillBoxes.others);

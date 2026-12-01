@@ -23,9 +23,11 @@ const containsWords = (outer: string, inner: string) => !!inner && ` ${outer} `.
 export function matchesPreferred(location: string, preferred: string[]): boolean {
   const loc = placeWords(location);
   if (!loc) return false;
-  return preferred.some((p) => {
+  // A place needs at least 3 letters, so a short word like "DE" does not match every Cagayan de Oro.
+  const usable = (w: string) => w.replace(/ /g, '').length >= 3;
+  return usable(loc) && preferred.some((p) => {
     const want = placeWords(p);
-    return !!want && (containsWords(loc, want) || containsWords(want, loc));
+    return usable(want) && (containsWords(loc, want) || containsWords(want, loc));
   });
 }
 

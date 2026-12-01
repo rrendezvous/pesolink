@@ -60,7 +60,8 @@ router.post('/link/:jobSeekerId', authenticate, async (req, res) => {
 // Plain-text answers for the browser (it shows these instead of a JSON error).
 const fail = (res, status, message) => res.status(status).type('text/plain; charset=utf-8').send(message);
 const fileName = (row) => {
-  const part = (v) => String(v || '').normalize('NFD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toUpperCase();
+  const part = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toUpperCase();
   const name = [part(row.last_name), part(row.first_name)].filter(Boolean).join('-');
   return `NSRP-Form-1${name ? `-${name}` : ''}.pdf`;
 };

@@ -50,8 +50,10 @@ function section8Ticks(nsrpFullData) {
     const ticked = full.other_skills_checked.map((s) => String(s).trim().toLowerCase());
     return SECTION8_ITEMS.filter((item) => ticked.includes(item.toLowerCase()));
   }
-  const legacy = String(full.other_skills_acquired || '').toLowerCase();
-  return SECTION8_ITEMS.filter((item) => legacy.includes(item.toLowerCase()));
+  // Whole items of the summary only ("Driver" counts; "Others: screwdriver repair" and other free text do not).
+  const items = String(full.other_skills_acquired || '').split(/\n|,|;/)
+    .map((s) => s.trim().toLowerCase()).filter((s) => s && !s.startsWith('others:'));
+  return SECTION8_ITEMS.filter((item) => items.includes(item.toLowerCase()));
 }
 
 /**

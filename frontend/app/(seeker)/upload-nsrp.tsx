@@ -316,7 +316,7 @@ export default function UploadNSRP() {
     if (!extractedRef.current && (scanHistory?.confirmed_uploads || 0) > 0) {
       Alert.alert(
         'Already Scanned Before',
-        `You already saved a scanned NSRP form to your profile${lastScanDate ? ` (last on ${lastScanDate})` : ''}. `
+        `You already scanned an NSRP form and saved it to your profile${lastScanDate ? ` (last scan: ${lastScanDate})` : ''}. `
           + 'Scanning the same form again may be a double entry. If you continue, nothing is saved until you review the '
           + 'new reading and tap Confirm and Save; the fields it reads then replace the same fields in your profile.',
         [
@@ -437,7 +437,7 @@ export default function UploadNSRP() {
               <Text style={styles.section}>Step 1: Capture or select form</Text>
               {(scanHistory?.confirmed_uploads || 0) > 0 && !extracted && (
                 <Text testID="scan-history-note" style={styles.scanHistoryNote}>
-                  {`You already saved a scanned NSRP form${lastScanDate ? ` on ${lastScanDate}` : ''}. Scan again only if you need to update your answers; scanning the same form twice may be a double entry.`}
+                  {`You already scanned an NSRP form and saved it${lastScanDate ? ` (last scan: ${lastScanDate})` : ''}. Scan again only to update your answers: scanning the same form twice may be a double entry.`}
                 </Text>
               )}
               {imageUri ? (

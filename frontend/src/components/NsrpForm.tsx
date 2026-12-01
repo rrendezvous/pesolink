@@ -614,8 +614,9 @@ function CountryPicker({
   const [search, setSearch] = useState('');
   const current = String(value || '').trim();
   const known = !current || COUNTRIES.includes(current.toUpperCase());
-  const q = search.trim().toUpperCase();
-  const shown = q ? COUNTRIES.filter((c) => c.includes(q)) : COUNTRIES;
+  const fold = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  const q = fold(search.trim());
+  const shown = q ? COUNTRIES.filter((c) => fold(c).includes(q)) : COUNTRIES;
   const close = () => { setOpen(false); setSearch(''); };
   return (
     <View style={styles.field}>

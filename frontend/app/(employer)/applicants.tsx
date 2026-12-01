@@ -129,7 +129,12 @@ export default function Applicants() {
   // is shown. The choice belongs to one job post (same pattern as the status filter).
   const [sort, setSort] = useState<{ jobId?: string; on: boolean; place: string }>({ on: false, place: '' });
   const sortOn = sort.jobId === jobId && sort.on;
-  const jobCity = String(jobInfo?.location || '').split(',')[0].trim();
+  // The job's city: skip the province and barangay/street parts ("Brgy. Carmen, Cagayan de Oro City" -> the city).
+  const jobCity = (() => {
+    const parts = String(jobInfo?.location || '').split(',').map((p) => p.trim()).filter(Boolean);
+    const city = parts.filter((p) => !/misamis oriental|province/i.test(p) && !/^(brgy\.?|barangay|purok|zone|street|st\.)\b/i.test(p));
+    return city[city.length - 1] || parts[0] || '';
+  })();
   const sortPlace = sortOn ? sort.place.trim() : '';
   const sortByLocation = !!sortPlace;
   const applicantPlaces = (a: any) => [...(a.preferred_local_locations || []), ...(a.preferred_overseas_locations || [])];
