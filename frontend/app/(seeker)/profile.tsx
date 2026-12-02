@@ -17,6 +17,8 @@ import { birthDateError } from '../../src/utils/dates';
 import { Colors, Spacing, FontSize, Radius, StatusColors } from '../../src/constants/theme';
 import { setUnsavedChangesGuard, confirmLeave, hasUnsavedChanges } from '../../src/utils/unsavedChanges';
 import { downloadNsrpPdf } from '../../src/utils/nsrpPdf';
+import { useAuth } from '../../src/context/AuthContext';
+import { saveDraft, loadDraft, clearDraft, draftTime, ProfileDraft } from '../../src/utils/profileDraft';
 
 
 // Everything Save Profile stores (profile fields, NSRP form data, selected skills), as one comparable value.
@@ -122,6 +124,15 @@ export default function ProfileScreen() {
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   // After a Save/Submit try with blanks, the form marks each required item that is still blank.
   const [showRequired, setShowRequired] = useState(false);
+  // Draft of unsaved typing on this phone (src/utils/profileDraft.ts). While the "Restore?" question is
+  // open (or the profile is loading), no draft is written, so the old draft is not replaced before the
+  // job seeker answers.
+  const { user } = useAuth();
+  const userIdRef = useRef<number | null>(user?.id ?? null);
+  // Declared before the focus effect that loads the profile, so the id is set before a load reads it.
+  useEffect(() => { userIdRef.current = user?.id ?? null; }, [user]);
+  const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null);
+  const draftCheckPending = useRef(true);
 
   // The PDF is made from the SAVED profile, so unsaved edits would be missing from it.
   const handleDownloadPdf = async () => {
@@ -150,8 +161,50 @@ export default function ProfileScreen() {
   const loadToken = useRef(0);
   // What was last loaded or saved; null while loading or after the user chose to discard their edits.
   const savedSnapshot = useRef<string | null>(null);
+  // After the saved profile loads: offer the account's draft from this phone, if it differs from what is saved.
+  const offerDraft = useCallback(async (saved: string, active: () => boolean) => {
+    const uid = userIdRef.current;
+    const d: ProfileDraft | null = uid ? await loadDraft(uid) : null;
+    if (!active()) return;
+    if (!d || !uid) { draftCheckPending.current = false; return; }
+    if (profileSnapshot(d.form, d.nsrpFullData, new Set(d.skills)) === saved) {
+      await clearDraft(uid);
+      draftCheckPending.current = false;
+      return;
+    }
+    // The profile was saved after these answers were typed (e.g. a scanned form was confirmed, or a save on
+    // another phone): restoring would put the older answers back, so say so.
+    const changedSince = d.base !== saved;
+    Alert.alert(
+      changedSince ? 'Older Unsaved Answers' : 'Unsaved Answers',
+      changedSince
+        ? `You have unsaved answers on this phone from ${draftTime(d.savedAt)}, but your profile was updated after that (for example, a scanned form was saved). Restoring puts the older answers back in the form.`
+        : `You have unsaved answers on this phone from ${draftTime(d.savedAt)}. Restore them to keep going?`,
+      [
+        {
+          text: 'Discard',
+          style: 'destructive',
+          onPress: () => { clearDraft(uid); setDraftSavedAt(null); draftCheckPending.current = false; },
+        },
+        {
+          text: changedSince ? 'Restore Anyway' : 'Restore',
+          onPress: () => {
+            if (!active()) return;
+            setForm(d.form);
+            setNsrpFullData(d.nsrpFullData as any);
+            setSelectedSkills(new Set(d.skills));
+            setDraftSavedAt(d.savedAt);
+            draftCheckPending.current = false;
+          },
+        },
+      ],
+      { cancelable: false },
+    );
+  }, []);
+
   const loadProfile = useCallback(() => {
     savedSnapshot.current = null;
+    draftCheckPending.current = true;
     const token = ++loadToken.current;
     const active = () => token === loadToken.current;
     setLoadError('');
@@ -191,13 +244,14 @@ export default function ProfileScreen() {
         setSelectedSkills(loadedSkills);
         savedSnapshot.current = profileSnapshot(loadedForm, loadedFullData, loadedSkills);
         setNsrp({ status: prof.nsrp_status || 'not_submitted', notes: prof.nsrp_review_notes });
+        offerDraft(savedSnapshot.current, active);
       } catch (err) {
         if (active()) setLoadError(getApiError(err));
       } finally {
         if (active()) setLoading(false);
       }
     })();
-  }, []);
+  }, [offerDraft]);
 
   useFocusEffect(useCallback(() => {
     loadProfile();
@@ -215,7 +269,23 @@ export default function ProfileScreen() {
         && profileSnapshot(latest.current.form, latest.current.nsrpFullData, latest.current.selectedSkills) !== savedSnapshot.current,
       // Discarding also reloads the saved profile, so the edits are gone even if the user stays
       // (e.g. cancels the sign-out box). When leaving, this reply is ignored and the profile reloads on return.
-      discard: () => { savedSnapshot.current = null; loadProfile(); },
+      discard: () => {
+        if (userIdRef.current) clearDraft(userIdRef.current);
+        setDraftSavedAt(null);
+        savedSnapshot.current = null;
+        loadProfile();
+      },
+      // Keep for Later: write the draft now (no waiting for the automatic draft), then leave. On return, the
+      // profile reloads and offers the draft back.
+      keepDraft: () => {
+        const uid = userIdRef.current;
+        const base = savedSnapshot.current;
+        if (!uid || base === null) return;
+        const at = Date.now();
+        const { form: f, nsrpFullData: n, selectedSkills: k } = latest.current;
+        saveDraft(uid, { savedAt: at, base, form: f, nsrpFullData: n, skills: Array.from(k) });
+        setDraftSavedAt(at);
+      },
     });
     // Nothing unsaved: Back works as usual. Unsaved: show the warning instead.
     const onBack = () => {
@@ -232,6 +302,25 @@ export default function ProfileScreen() {
       setUnsavedChangesGuard(null);
     };
   }, [navigation, router, loadProfile]));
+
+  // Automatic draft: about 1 s after typing stops, unsaved answers are kept on this phone for this account;
+  // with nothing unsaved, the draft is removed.
+  useEffect(() => {
+    const uid = userIdRef.current;
+    if (loading || loadError || !uid || savedSnapshot.current === null || draftCheckPending.current) return undefined;
+    const t = setTimeout(() => {
+      if (savedSnapshot.current === null || draftCheckPending.current) return;
+      if (profileSnapshot(form, nsrpFullData, selectedSkills) === savedSnapshot.current) {
+        clearDraft(uid);
+        setDraftSavedAt(null);
+      } else {
+        const at = Date.now();
+        saveDraft(uid, { savedAt: at, base: savedSnapshot.current, form, nsrpFullData, skills: Array.from(selectedSkills) });
+        setDraftSavedAt(at);
+      }
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [form, nsrpFullData, selectedSkills, loading, loadError]);
 
   const setField = (k: string, v: any) => setForm((f: any) => ({ ...f, [k]: v }));
 
@@ -255,8 +344,11 @@ export default function ProfileScreen() {
     const skillsRes = await api.post('/job-seeker/skills', {
       skills: Array.from(selectedSkills).map((id) => ({ skill_id: id, proficiency_level: 'intermediate' })),
     });
-    // Saved: these values no longer count as unsaved (edits made while saving still do).
+    // Saved: these values no longer count as unsaved (edits made while saving still do), and the draft on
+    // this phone is no longer needed (edits made while saving are drafted again by the automatic draft).
     savedSnapshot.current = sent;
+    if (userIdRef.current) clearDraft(userIdRef.current);
+    setDraftSavedAt(null);
     const changedTo = res.data.nsrp_status_changed_to || skillsRes.data.nsrp_status_changed_to || null;
     if (changedTo) setNsrp({ status: changedTo, notes: null });
     const fresh = await api.get('/job-seeker/profile');
@@ -399,9 +491,14 @@ export default function ProfileScreen() {
                 {filledReferralCount}/{requiredReferralCount}
               </Text>
             </View>
-            {savedFilled !== null && savedFilled !== filledReferralCount && (
+            {/* One "not saved" line: whether the typing is kept on this phone, and/or why Home shows another count. */}
+            {((draftSavedAt !== null && hasUnsavedChanges()) || (savedFilled !== null && savedFilled !== filledReferralCount)) && (
               <Text testID="unsaved-progress-note" style={styles.unsavedNote}>
-                Not saved yet: Home shows {savedFilled}/{requiredReferralCount} until your profile is saved.
+                {'Not saved yet'}
+                {draftSavedAt !== null && hasUnsavedChanges() ? ` (kept on this phone since ${draftTime(draftSavedAt)})` : ''}
+                {savedFilled !== null && savedFilled !== filledReferralCount
+                  ? `: Home shows ${savedFilled}/${requiredReferralCount} until your profile is saved.`
+                  : '. Tap Save Profile to save your answers.'}
               </Text>
             )}
             <View style={styles.progressTrack}>
