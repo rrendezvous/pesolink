@@ -137,7 +137,7 @@ export function OccupationPicker({
               keyboardShouldPersistTaps="handled"
               style={styles.list}
               initialNumToRender={20}
-              ListEmptyComponent={<Text style={styles.hint}>No occupation in the list matches. Use Others below to type it.</Text>}
+              ListEmptyComponent={<Text testID={testID ? `${testID}-no-match` : undefined} style={styles.empty}>No occupation in the list matches. Use Others below to type it.</Text>}
               renderItem={({ item }) => (
                 <TouchableOpacity
                   testID={testID ? `${testID}-option-${item.code}` : undefined}
@@ -186,6 +186,7 @@ const styles = StyleSheet.create({
   pickerChevron: { fontSize: FontSize.md, color: Colors.gray, marginLeft: 8 },
   otherBox: { marginTop: Spacing.sm, marginLeft: Spacing.md },
   hint: { fontSize: FontSize.xs, color: Colors.gray, marginTop: -8 },
+  empty: { fontSize: FontSize.sm, color: Colors.gray, paddingVertical: 12, paddingHorizontal: 8 },
   requiredNote: { color: StatusColors.needs_revision.text, fontSize: FontSize.xs, fontWeight: '700', marginTop: 4 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: Spacing.lg },
   modalCard: { backgroundColor: Colors.white, borderRadius: Radius.md, padding: Spacing.md, maxHeight: '88%' },
