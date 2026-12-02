@@ -11,6 +11,7 @@ import { Card, Input } from './ui';
 import { Colors, Spacing, FontSize, Radius, StatusColors } from '../constants/theme';
 import { birthDateError, isoToMdy, maskMdy, mdyToIso } from '../utils/dates';
 import { COUNTRIES } from '../constants/countries';
+import { OccupationPicker, isListedOccupation } from './OccupationPicker';
 
 export const SEX_OPTIONS = [{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }];
 export const CIVIL_OPTIONS = [
@@ -328,8 +329,18 @@ export function NsrpForm({
       <Section title="II. Job Preference">
         <SubTitle text="Preferred Occupation * (at least one)" />
         <RequiredNote message={required?.preferred_occupation} testID={id('occupation-required')} />
-        {list('preferred_occupation_list', 4).map((v, i) => (
-          <Input key={`occ-${i}`} testID={id(`occupation-${i + 1}`)} warning={flags?.[`preferred_occupation_list.${i}`]} label={`${i + 1}.`} value={v} onChangeText={(t) => setListItem('preferred_occupation_list', 4, i, caps(t))} autoCapitalize="characters" />
+        <Text style={styles.hint}>Pick from the occupation list (PSOC), or choose Others and type it.</Text>
+        {list('preferred_occupation_list', 4).map((v, i, all) => (
+          <OccupationPicker
+            key={`occ-${i}`}
+            testID={id(`occupation-${i + 1}`)}
+            label={`${i + 1}.`}
+            value={v}
+            warning={flags?.[`preferred_occupation_list.${i}`]}
+            taken={all.filter((_, k) => k !== i)}
+            explainUnlisted={i === all.findIndex((x) => !!String(x || '').trim() && !isListedOccupation(x))}
+            onChange={(t) => setListItem('preferred_occupation_list', 4, i, caps(t))}
+          />
         ))}
         {legacyBox(!anyRowList(full.preferred_occupation_list), 'preferred_occupations')}
 
