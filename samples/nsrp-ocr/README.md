@@ -6,6 +6,7 @@ Use these images when demonstrating or testing the Upload NSRP OCR feature.
 
 - `nsrp-page-1-sample.jpg`: personal information, contact details, job preference, and profile fields.
 - `nsrp-page-2-sample.jpg`: education, training, work experience, and other skills.
+- `nsrp-page-1-sample-local-and-overseas.jpg`: page 1 with both Preferred Work Location boxes ticked (Local and Overseas); used by the OCR test.
 
 Demo order:
 

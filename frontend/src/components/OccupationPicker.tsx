@@ -63,7 +63,9 @@ export function OccupationPicker({
       const exPart = exWhole || o.examples.find((e) => part(fold(e)));
       let rank = -1;
       let via = '';
+      const exExact = o.examples.find((e) => fold(e) === q);
       if (whole(hay)) rank = 0;
+      else if (exExact) { rank = 0; via = exExact; }
       else if (exWhole) { rank = 1; via = exWhole; }
       else if (part(hay)) rank = 2;
       else if (exPart) { rank = 3; via = exPart; }
@@ -81,7 +83,12 @@ export function OccupationPicker({
       <Text style={styles.fieldLabel}>{label}</Text>
       <TouchableOpacity
         testID={testID}
-        onPress={() => setOpen(true)}
+        onPress={() => {
+          // An answer not in the list (typed earlier or read from a scanned form) starts the search,
+          // so the matching PSOC groups show at once (e.g. ELECTRICIAN -> BUILDING AND RELATED ELECTRICIANS).
+          setSearch(current && !listed ? current : '');
+          setOpen(true);
+        }}
         accessibilityRole="button"
         style={[styles.pickerBox, !!warning && styles.pickerBoxWarn]}
       >

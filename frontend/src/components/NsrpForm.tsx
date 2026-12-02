@@ -121,6 +121,8 @@ export function NsrpForm({
   const setBase = (k: string, v: any) => onChange({ ...value, [k]: v });
   const setFull = (patch: Record<string, any>) => onChange({ ...value, nsrp_full_data: { ...full, ...patch } });
   const id = (s: string) => `${idPrefix}-${s}`;
+  // Tick boxes: an OCR hint for this item ("Check: ...") comes first; otherwise the required-item note, if any.
+  const tickWarn = (k: string) => (flags?.[k] ? `Check: ${flags[k]}` : required?.[k]);
 
   // --- helpers bound to this form ---
   // Called as a function (not <Text1 />) so the TextInput keeps focus while typing.
@@ -241,9 +243,9 @@ export function NsrpForm({
         {Text1({ k: "suffix", label: "Suffix (Ex: Sr., Jr., III, etc.)", placeholder: "Leave blank if none" })}
         <BirthDateInput testID={id('date_of_birth')} value={value.date_of_birth} onChange={(v) => setBase('date_of_birth', v)} warning={flags?.date_of_birth || required?.date_of_birth} warningPrefix={flags?.date_of_birth ? 'Check: ' : ''} />
         {Text1({ k: "place_of_birth", label: "Place of Birth *", autoCapitalize: "words" })}
-        <Choice label="Sex *" options={SEX_OPTIONS} value={value.gender} onSelect={(v) => setBase('gender', v)} testID={id('gender')} warning={required?.gender} />
+        <Choice label="Sex *" options={SEX_OPTIONS} value={value.gender} onSelect={(v) => setBase('gender', v)} testID={id('gender')} warning={tickWarn('gender')} />
         {Text1({ k: "religion", label: "Religion", autoCapitalize: "words" })}
-        <Choice label="Civil Status *" options={CIVIL_OPTIONS} value={value.civil_status} onSelect={(v) => setBase('civil_status', v)} testID={id('civil')} warning={required?.civil_status} />
+        <Choice label="Civil Status *" options={CIVIL_OPTIONS} value={value.civil_status} onSelect={(v) => setBase('civil_status', v)} testID={id('civil')} warning={tickWarn('civil_status')} />
 
         <SubTitle text="Present Address *" />
         {Text1({ k: "house_street", label: "House No. / Street *" })}
@@ -274,13 +276,14 @@ export function NsrpForm({
           selected={disabilities}
           onToggle={toggleDisability}
           testID={id('disability')}
+          warning={flags?.disabilities ? `Check: ${flags.disabilities}` : undefined}
         />
         {disabilities.includes('others') && Text1({ k: "disability_other", label: "Disability - Others, specify" })}
 
         <SubTitle text="Employment Status / Type *" />
         <Choice
           label="Employment Status *"
-          warning={required?.employment_status}
+          warning={tickWarn('employment_status')}
           options={EMPLOYMENT_STATUS_OPTIONS}
           value={value.employment_status}
           // Re-tapping the current status keeps the employment type; only a real change clears it.
@@ -293,7 +296,7 @@ export function NsrpForm({
         {employmentTypes.length > 0 && (
           <Choice
             label={value.employment_status === 'employed' ? 'Type (Employed) *' : 'Type (Unemployed) *'}
-            warning={required?.employment_type}
+            warning={tickWarn('employment_type')}
             options={employmentTypes}
             value={full.employment_type}
             onSelect={(v) => setFull({ employment_type: v })}
@@ -308,19 +311,19 @@ export function NsrpForm({
 
         <View style={styles.twoCol}>
           <View style={styles.col}>
-            <Choice label="Are you actively looking for work? *" options={YES_NO} value={full.looking_for_work} onSelect={(v) => setFull({ looking_for_work: v })} testID={id('looking')} warning={required?.looking_for_work} />
+            <Choice label="Are you actively looking for work? *" options={YES_NO} value={full.looking_for_work} onSelect={(v) => setFull({ looking_for_work: v })} testID={id('looking')} warning={tickWarn('looking_for_work')} />
           </View>
           <View style={styles.col}>{Text1({ k: "looking_duration", label: "How long have you been looking for work?" })}</View>
         </View>
         <View style={styles.twoCol}>
           <View style={styles.col}>
-            <Choice label="Willing to work immediately? *" options={YES_NO} value={full.willing_to_work_immediately} onSelect={(v) => setFull({ willing_to_work_immediately: v })} testID={id('willing')} warning={required?.willing_to_work_immediately} />
+            <Choice label="Willing to work immediately? *" options={YES_NO} value={full.willing_to_work_immediately} onSelect={(v) => setFull({ willing_to_work_immediately: v })} testID={id('willing')} warning={tickWarn('willing_to_work_immediately')} />
           </View>
           <View style={styles.col}>{Text1({ k: "available_when", label: "If no, when?" })}</View>
         </View>
         <View style={styles.twoCol}>
           <View style={styles.col}>
-            <Choice label="Are you a 4Ps beneficiary? *" options={YES_NO} value={full.four_ps_beneficiary} onSelect={(v) => setFull({ four_ps_beneficiary: v })} testID={id('4ps')} warning={required?.four_ps_beneficiary} />
+            <Choice label="Are you a 4Ps beneficiary? *" options={YES_NO} value={full.four_ps_beneficiary} onSelect={(v) => setFull({ four_ps_beneficiary: v })} testID={id('4ps')} warning={tickWarn('four_ps_beneficiary')} />
           </View>
           <View style={styles.col}>{Text1({ k: "household_id", label: "If yes, Household ID No." })}</View>
         </View>
@@ -350,6 +353,7 @@ export function NsrpForm({
           selected={['local', 'overseas'].filter((l) => workLocations.split(/[ ,]+/).includes(l))}
           onToggle={(l) => toggleWorkLocation(l as 'local' | 'overseas')}
           testID={id('work-location')}
+          warning={flags?.preferred_work_location ? `Check: ${flags.preferred_work_location}` : undefined}
         />
         {has(full.preferred_work_location) && !/^(local|overseas|local, overseas|overseas, local)$/i.test(String(full.preferred_work_location).trim()) && (
           <Text style={styles.legacyNote}>Previously encoded: {full.preferred_work_location}. Choose Local and/or Overseas above.</Text>
@@ -692,8 +696,8 @@ function CountryPicker({
 }
 
 function ChipGroup({
-  label, options, selected, onToggle, testID,
-}: { label: string; options: { value: string; label: string }[]; selected: string[]; onToggle: (v: string) => void; testID?: string }) {
+  label, options, selected, onToggle, testID, warning,
+}: { label: string; options: { value: string; label: string }[]; selected: string[]; onToggle: (v: string) => void; testID?: string; warning?: string }) {
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -702,6 +706,7 @@ function ChipGroup({
           <SmallToggle key={o.value} testID={`${testID}-${o.value}`} label={o.label} active={selected.includes(o.value)} onPress={() => onToggle(o.value)} />
         ))}
       </View>
+      {!!warning && <Text testID={testID ? `${testID}-check` : undefined} style={styles.requiredNote}>{warning}</Text>}
     </View>
   );
 }
