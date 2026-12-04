@@ -147,6 +147,7 @@ export default function AdminLayout() {
       {/* Opened from the Home dashboard, not shown in the tab bar */}
       <Tabs.Screen name="manage-employers" options={{ href: null }} />
       <Tabs.Screen name="monitor-jobs" options={{ href: null }} />
+      <Tabs.Screen name="reports" options={{ href: null }} />
       <Tabs.Screen name="employer-approvals" options={{ href: null }} />
     </Tabs>
   );

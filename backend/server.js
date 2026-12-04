@@ -21,6 +21,7 @@ const jobsRoutes = require('./routes/jobs');
 const applicationsRoutes = require('./routes/applications');
 const employerRoutes = require('./routes/employer');
 const adminRoutes = require('./routes/admin');
+const reportRoutes = require('./routes/reports');
 const miscRoutes = require('./routes/misc');
 
 const app = express();
@@ -47,6 +48,7 @@ app.use('/api/nsrp-pdf', nsrpPdfRoutes);
 app.use('/api/jobs', jobsRoutes);
 app.use('/api/applications', applicationsRoutes);
 app.use('/api/employer', employerRoutes);
+app.use('/api/admin/reports', reportRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api', miscRoutes);
 

@@ -169,6 +169,13 @@ export default function AdminDashboard() {
               detail={stats ? `${stats.active_jobs} active / ${stats.total_jobs} total` : 'Monitor and close job posts'}
               onPress={() => go('monitor-jobs')}
             />
+            <ActionButton
+              testID="action-reports"
+              icon="bar-chart-outline"
+              label="Reports"
+              detail="Registered, referred and placed job seekers (PDF)"
+              onPress={() => go('reports')}
+            />
           </View>
 
           <Text style={styles.sectionTitle}>System Overview</Text>

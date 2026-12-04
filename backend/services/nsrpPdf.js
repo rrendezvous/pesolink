@@ -369,4 +369,4 @@ function streamObj(content) {
   return `<</Length ${data.length}>>\nstream\n${content}\nendstream`;
 }
 
-module.exports = { buildNsrpPdf, winAnsi };
+module.exports = { buildNsrpPdf, winAnsi, widthOf, pdfString };
