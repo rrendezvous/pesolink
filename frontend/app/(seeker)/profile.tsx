@@ -19,88 +19,12 @@ import { setUnsavedChangesGuard, confirmLeave, hasUnsavedChanges } from '../../s
 import { downloadNsrpPdf } from '../../src/utils/nsrpPdf';
 import { useAuth } from '../../src/context/AuthContext';
 import { saveDraft, loadDraft, clearDraft, draftTime, ProfileDraft } from '../../src/utils/profileDraft';
+// Required items, form loading and the save body are shared with PESO Admin's "Encode NSRP form" screen.
+import {
+  profileSnapshot, defaultNsrpFullData, getMissingRequiredItems, REQUIRED_MESSAGE, REQUIRED_ITEM_COUNT, formFromProfile, profileSaveBody,
+} from '../../src/utils/nsrpProfile';
 
 
-// Everything Save Profile stores (profile fields, NSRP form data, selected skills), as one comparable value.
-const profileSnapshot = (form: any, fullData: any, skills: Set<number>) =>
-  JSON.stringify([form, fullData, Array.from(skills).sort((a, b) => a - b)]);
-
-const defaultNsrpFullData = {
-  suffix: '',
-  place_of_birth: '',
-  religion: '',
-  height: '',
-  weight: '',
-  tin: '',
-  gsis_sss_no: '',
-  pagibig_no: '',
-  philhealth_no: '',
-  email_address: '',
-  landline_number: '',
-  cell_phone_number: '',
-  house_street: '',
-  village: '',
-  barangay: '',
-  disability: '',
-  disability_other: '',
-  employment_type: '',
-  looking_for_work: '',
-  looking_duration: '',
-  willing_to_work_immediately: '',
-  available_when: '',
-  four_ps_beneficiary: '',
-  household_id: '',
-  language_dialect: '',
-  language_proficiency: '',
-  other_skills: '',
-  other_skills_acquired: '',
-  trainings: '',
-  eligibility_license: '',
-  work_experience: '',
-  elementary_background: '',
-  secondary_background: '',
-  tertiary_background: '',
-  graduate_studies_background: '',
-  preferred_occupations: '',
-  preferred_work_location: '',
-  preferred_local_locations: '',
-  preferred_overseas_locations: '',
-  expected_salary: '',
-  availability: '',
-  passport_number: '',
-  passport_expiry: '',
-};
-
-const hasText = (value: any) => String(value ?? '').trim().length > 0;
-const hasAny = (...values: any[]) => values.some(hasText);
-const anyRowFilled = (rows: any[]) => rows.some((r) => r && Object.values(r).some(hasText));
-
-// The 19 required NSRP items (same list as the server: backend/services/nsrpProfileValidation.js).
-function getMissingRequiredItems(form: any, full: Record<string, any>, selectedSkills: Set<number>) {
-  const checks = [
-    { key: 'first_name', label: 'First name', ok: hasText(form.first_name) },
-    { key: 'last_name', label: 'Last name', ok: hasText(form.last_name) },
-    { key: 'date_of_birth', label: 'Date of birth', ok: hasText(form.date_of_birth) },
-    { key: 'place_of_birth', label: 'Place of birth', ok: hasText(full.place_of_birth) },
-    { key: 'gender', label: 'Sex', ok: hasText(form.gender) },
-    { key: 'civil_status', label: 'Civil status', ok: hasText(form.civil_status) },
-    { key: 'contact_number', label: 'Contact number or cellphone number', ok: hasAny(form.contact_number, full.cell_phone_number, full.landline_number) },
-    { key: 'address', label: 'Present address or house/street/barangay', ok: hasAny(form.address, full.house_street) && hasAny(form.address, full.barangay) },
-    { key: 'city', label: 'City/Municipality', ok: hasText(form.city) },
-    { key: 'province', label: 'Province', ok: hasText(form.province) },
-    { key: 'employment_status', label: 'Employment status', ok: hasText(form.employment_status) },
-    { key: 'employment_type', label: 'Employment type', ok: hasText(full.employment_type) },
-    { key: 'looking_for_work', label: 'Actively looking for work', ok: hasText(full.looking_for_work) },
-    { key: 'willing_to_work_immediately', label: 'Willing to work immediately', ok: hasText(full.willing_to_work_immediately) },
-    { key: 'four_ps_beneficiary', label: '4Ps beneficiary answer', ok: hasText(full.four_ps_beneficiary) },
-    { key: 'education', label: 'Educational background', ok: hasAny(form.education_level, form.course, full.elementary_background, full.secondary_background, full.tertiary_background, full.graduate_studies_background) || anyRowFilled(Object.values(full.education || {})) },
-    { key: 'preferred_occupation', label: 'Preferred occupation', ok: hasAny(form.preferred_occupation, full.preferred_occupations, ...(full.preferred_occupation_list || [])) },
-    { key: 'preferred_work_location', label: 'Preferred work location', ok: hasAny(full.preferred_work_location, full.preferred_local_locations, full.preferred_overseas_locations, ...(full.local_location_list || []), ...(full.overseas_location_list || [])) },
-    { key: 'skills', label: 'At least one skill, training, or work experience', ok: selectedSkills.size > 0 || hasAny(full.other_skills_acquired, full.trainings, full.eligibility_license, full.work_experience) || anyRowFilled([...(full.training_rows || []), ...(full.work_rows || []), ...(full.eligibility_rows || []), ...(full.license_rows || [])]) },
-  ];
-  return checks.filter((check) => !check.ok).map(({ key, label }) => ({ key, label }));
-}
-const REQUIRED_MESSAGE = 'Required.';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -178,7 +102,7 @@ export default function ProfileScreen() {
     Alert.alert(
       changedSince ? 'Older Unsaved Answers' : 'Unsaved Answers',
       changedSince
-        ? `You have unsaved answers on this phone from ${draftTime(d.savedAt)}, but your profile was updated after that (for example, a scanned form was saved). Restoring puts the older answers back in the form.`
+        ? `You have unsaved answers on this phone from ${draftTime(d.savedAt)}, but your profile was updated after that (for example, a scanned form was saved, or PESO encoded it at the office). Restoring puts the older answers back in the form.`
         : `You have unsaved answers on this phone from ${draftTime(d.savedAt)}. Restore them to keep going?`,
       [
         {
@@ -218,25 +142,7 @@ export default function ProfileScreen() {
         if (!active()) return;
         const prof = p.data.profile;
         setSavedFilled(p.data.referral_requirements?.filled_count ?? null);
-        const parsedFullData = parseFullData(prof.nsrp_full_data);
-        const loadedForm = {
-          first_name: prof.first_name || '',
-          middle_name: prof.middle_name || '',
-          last_name: prof.last_name || '',
-          date_of_birth: prof.date_of_birth ? new Date(prof.date_of_birth).toISOString().split('T')[0] : '',
-          gender: prof.gender || '',
-          civil_status: prof.civil_status || '',
-          contact_number: prof.contact_number || '',
-          address: prof.address || '',
-          city: prof.city || '',
-          province: prof.province || 'MISAMIS ORIENTAL',
-          education_level: prof.education_level || '',
-          course: prof.course || '',
-          years_of_experience: String(prof.years_of_experience ?? 0),
-          employment_status: prof.employment_status || '',
-          preferred_occupation: prof.preferred_occupation || '',
-        };
-        const loadedFullData = normalizeYesNo({ ...defaultNsrpFullData, ...parsedFullData });
+        const { form: loadedForm, fullData: loadedFullData } = formFromProfile(prof);
         const loadedSkills = new Set<number>((p.data.skills || []).map((sk: any) => sk.id));
         setForm(loadedForm);
         setNsrpFullData(loadedFullData);
@@ -336,11 +242,7 @@ export default function ProfileScreen() {
   // (a changed PESO-verified profile goes back to PESO for re-checking).
   const saveProfileDraft = async (): Promise<string | null> => {
     const sent = profileSnapshot(form, nsrpFullData, selectedSkills);
-    const res = await api.post('/job-seeker/profile', {
-        ...form,
-        years_of_experience: parseInt(form.years_of_experience, 10) || 0,
-        nsrp_full_data: nsrpFullData,
-      });
+    const res = await api.post('/job-seeker/profile', profileSaveBody(form, nsrpFullData));
     const skillsRes = await api.post('/job-seeker/skills', {
       skills: Array.from(selectedSkills).map((id) => ({ skill_id: id, proficiency_level: 'intermediate' })),
     });
@@ -436,7 +338,7 @@ export default function ProfileScreen() {
   const requiredMarks = showRequired
     ? Object.fromEntries(missingRequired.map((m) => [m.key, REQUIRED_MESSAGE])) as Record<string, string>
     : undefined;
-  const requiredReferralCount = 19;
+  const requiredReferralCount = REQUIRED_ITEM_COUNT;
   const filledReferralCount = requiredReferralCount - missingReferralFields.length;
 
   if (loading) {
@@ -623,26 +525,6 @@ export default function ProfileScreen() {
       </ScrollView>
     </KeyboardAvoidingView>
   );
-}
-
-// Older profiles stored free-text answers ("Yes", "NO"); align them with the yes/no selectors.
-function normalizeYesNo(full: typeof defaultNsrpFullData) {
-  const next = { ...full };
-  (['looking_for_work', 'willing_to_work_immediately', 'four_ps_beneficiary'] as const).forEach((key) => {
-    const v = String(next[key] ?? '').trim().toLowerCase();
-    if (v === 'yes' || v === 'no') next[key] = v;
-  });
-  return next;
-}
-
-function parseFullData(value: any) {
-  if (!value) return {};
-  if (typeof value === 'object') return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return {};
-  }
 }
 
 function ProfileSection({ title, children }: { title: string; children: React.ReactNode }) {

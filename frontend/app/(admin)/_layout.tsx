@@ -148,6 +148,8 @@ export default function AdminLayout() {
       <Tabs.Screen name="manage-employers" options={{ href: null }} />
       <Tabs.Screen name="monitor-jobs" options={{ href: null }} />
       <Tabs.Screen name="reports" options={{ href: null }} />
+      <Tabs.Screen name="enrol-job-seeker" options={{ href: null }} />
+      <Tabs.Screen name="encode-nsrp" options={{ href: null }} />
       <Tabs.Screen name="employer-approvals" options={{ href: null }} />
     </Tabs>
   );

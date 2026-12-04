@@ -8,7 +8,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, FlatList, Alert, RefreshControl, Modal, ScrollView, ActivityIndicator, TouchableOpacity, Image,
 } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Card, Button, EmptyState, Row, Chip, StatusBadge, Input } from '../../src/components/ui';
 import { NsrpProfileView, NsrpRequirements, Section } from '../../src/components/NsrpProfileView';
 import { nsrpCountChanged } from '../../src/utils/adminBadge';
@@ -32,6 +32,7 @@ const PESO_PROGRAMS = ['SPES', 'GIP', 'TUPAD', 'JobStart'];
 const nameOf = (p: any) => [p?.first_name, p?.last_name].filter(Boolean).join(' ') || 'Job Seeker';
 
 export default function NsrpVerification() {
+  const router = useRouter();
   const [seekers, setSeekers] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -208,6 +209,14 @@ export default function NsrpVerification() {
       </View>
 
       <View style={styles.filterCard}>
+        {/* Walk-in job seekers at the PESO office: PESO creates the account and encodes the paper NSRP Form 1. */}
+        <Button
+          testID="enrol-walk-in"
+          title="+ Enrol Walk-in Job Seeker"
+          variant="secondary"
+          onPress={() => router.push('/(admin)/enrol-job-seeker')}
+          style={{ marginBottom: Spacing.sm }}
+        />
         <Input testID="seeker-search" value={search} onChangeText={setSearch} placeholder="Search name, email, or city" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           {FILTERS.map((f) => (
@@ -300,13 +309,33 @@ export default function NsrpVerification() {
                     {!!profile.nsrp_review_notes && <Row left="PESO Note" right={profile.nsrp_review_notes} />}
                     <Row
                       left="Certification"
-                      right={profile.nsrp_certified_at ? `Accepted ${new Date(profile.nsrp_certified_at).toLocaleDateString()}` : 'Not yet accepted'}
+                      // Empty for walk-ins encoded by PESO (they sign the paper form) and for older profiles too,
+                      // so the label states only what the app knows.
+                      right={profile.nsrp_certified_at
+                        ? `Accepted ${new Date(profile.nsrp_certified_at).toLocaleDateString()}`
+                        : 'Not accepted in the app (walk-ins encoded by PESO sign the paper NSRP Form 1 instead)'}
                     />
                     {!!profile.peso_assessment && (
                       <Row
                         left="Eligible for (PESO)"
                         right={[...(profile.peso_assessment.programs || []), profile.peso_assessment.other].filter(Boolean).join(', ') || 'None marked'}
                       />
+                    )}
+
+                    {['not_submitted', 'needs_revision'].includes(profile.nsrp_status) && !accountDeactivated && (
+                      <Section title="Encode at the PESO Office">
+                        <Text style={styles.appMeta}>For a job seeker at the office: copy the answers from the paper NSRP Form 1 they signed.</Text>
+                        <Button
+                          testID="admin-encode-nsrp"
+                          title="Encode NSRP Form"
+                          variant="secondary"
+                          onPress={() => {
+                            const target = profile.id;
+                            closeDetail();
+                            router.push({ pathname: '/(admin)/encode-nsrp', params: { id: String(target) } });
+                          }}
+                        />
+                      </Section>
                     )}
 
                     <Section title="NSRP Form 1 (PDF)">
