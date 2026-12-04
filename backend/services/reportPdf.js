@@ -74,8 +74,6 @@ function header(doc, r) {
   const top = doc.y;
   doc.text(W / 2, top + 14, 'PESO STATISTICAL PERFORMANCE REPORTING SYSTEM', { size: 13, bold: true, align: 'center' });
   doc.text(W / 2, top + 31, `Period covered: ${r.period.label}`, { size: 10.5, align: 'center' });
-  doc.text(W / 2, top + 46, 'Temporary format, to be adjusted after PESO Misamis Oriental confirms its report format',
-    { size: 8, italic: true, rgb: [0.35, 0.35, 0.35], align: 'center' });
   doc.line(LEFT, top + 56, RIGHT, top + 56, [0, 0, 0], 1.2);
   doc.text(LEFT, top + 73, 'PESO:', { size: 10.5 });
   doc.text(LEFT + 36, top + 73, r.peso, { size: 10.5, bold: true });
@@ -197,8 +195,8 @@ function buildReportPdf(r) {
   row(doc, 'Active employers', act.active_employers, '', 'As of the day this report was made');
   row(doc, 'Active job posts', act.active_job_posts, '', 'As of the day this report was made');
   closeTable(doc);
-  // The header and footer already say "temporary format", and the two "as of" rows say so in Remarks.
-  notes(doc, r.notes.filter((t) => !/^Temporary format|as of the day this report was made\.$/i.test(t)));
+  // The two "as of" rows already say so in Remarks.
+  notes(doc, r.notes.filter((t) => !/as of the day this report was made\.$/i.test(t)));
   signatures(doc);
 
   return writePdf(doc.pages);

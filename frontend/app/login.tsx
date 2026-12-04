@@ -7,7 +7,7 @@ import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, Alert,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { Button, Input } from '../src/components/ui';
 import { api, getApiError } from '../src/api/client';
 import { useAuth } from '../src/context/AuthContext';
@@ -20,7 +20,7 @@ const WEB_NOT_ADMIN = 'The PESO-Link MisOr website is for PESO Admin. Job seeker
 
 export default function Login() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, user } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -57,6 +57,8 @@ export default function Login() {
   };
 
   if (isWeb) {
+    // Already signed in as PESO Admin (e.g. the sign-in address opened again): go to Home.
+    if (user?.role === 'admin') return <Redirect href="/(admin)/dashboard" />;
     return (
       <WebSignIn
         email={email}
