@@ -1,8 +1,10 @@
 // ============================================================
 // PESO report (temporary format): DOLE SPRS "Public Employment Services through PESO" section
 // Counting rules: docs/REPORTS_COUNTING_RULES.md. Read-only: every query here is a SELECT.
-// Period: whole days in Philippine time. Timestamps are compared as UNIX seconds, so the result is the same
-// whatever the MySQL server's time zone is.
+// Period: whole days in Philippine time. Timestamps are compared as UNIX seconds, so the period counts are the same
+// whatever the MySQL server's time zone is. The two "as of today" snapshots (active employers, active job posts) use
+// the same rule as the Admin Home (the server's CURDATE()), so the two screens always agree; on a UTC server "today"
+// starts at 8:00 AM Philippine time for the closing-date check.
 // ============================================================
 
 const PH_OFFSET = '+08:00';

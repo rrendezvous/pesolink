@@ -52,7 +52,7 @@ which today only happens for requests from the older referral flow (before mid-O
 | NSRP profiles verified | Profiles currently PESO-verified whose latest verification date is in the period. Limit: the app keeps only the latest verification date, so a profile verified again later moves to the later period. |
 | NSRP form pages scanned | Scanned pages (OCR Assistant uploads) in the period, and how many of them the job seeker confirmed. |
 | Active employers | Approved employers with an active account, **as of the day the report is made** (not a period count). |
-| Active job posts | Job posts still accepting applications, **as of the day the report is made** (same rule as the Admin Home). |
+| Active job posts | Job posts still accepting applications, **as of the day the report is made** (same rule as the Admin Home, so both always agree; it uses the server's date, so on a UTC server a post closing "today" still counts as active until 8:00 AM Philippine time). |
 
 ## Questions for PESO (visit)
 

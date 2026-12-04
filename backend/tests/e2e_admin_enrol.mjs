@@ -94,6 +94,8 @@ const [[{ n: usersMid }]] = await conn.query('SELECT COUNT(*) n FROM users');
 check('nothing is created when the duplicate is flagged', Number(usersMid) === Number(usersBefore) + 1);
 const other = await call('POST', '/admin/encode/enrol', adminT, { ...dupBody, confirm_new_person: true });
 check('PESO confirms a different person -> 201', other.status === 201, JSON.stringify(other.data));
+const padded = await call('POST', '/admin/encode/enrol', adminT, { ...walkIn, first_name: 'Padded', email: `padded.${stamp}@example.com`, date_of_birth: ' 1995-06-20 ' });
+check('a date of birth with spaces is trimmed and saved', padded.status === 201 && (await row(padded.data.job_seeker_id)).date_of_birth === '1995-06-20', JSON.stringify(padded.data));
 const otherDob = await call('POST', '/admin/encode/enrol', adminT, { ...walkIn, email: `rosa.third.${stamp}@example.com`, date_of_birth: '1998-04-13' });
 check('same name, different date of birth -> no duplicate warning', otherDob.status === 201, JSON.stringify(otherDob.data));
 
@@ -130,6 +132,7 @@ check('status Submitted with a submitted time', rosa.nsrp_status === 'submitted'
 check('in-app certification time still empty (paper form instead)', rosa.nsrp_certified_at === null);
 const adminAlerts = (await call('GET', '/notifications', adminT)).data?.notifications || [];
 check('PESO Admin gets "NSRP Profile Encoded by PESO" (paper form on file)', adminAlerts.some((a) => a.title === 'NSRP Profile Encoded by PESO' && /paper NSRP Form 1 on file/.test(a.message) && /ROSA DAGOHOY/.test(a.message)));
+check('the alert names the PESO Admin who encoded it', adminAlerts.some((a) => a.title === 'NSRP Profile Encoded by PESO' && /by admin@peso\.gov\.ph/.test(a.message)), JSON.stringify(adminAlerts[0]));
 const rosaAlerts2 = (await call('GET', '/notifications', rosaT)).data?.notifications || [];
 check('the job seeker is told PESO sent it for verification', rosaAlerts2.some((a) => a.title === 'NSRP Profile Sent to PESO'));
 const queue = (await call('GET', '/admin/job-seekers', adminT)).data;
@@ -152,11 +155,13 @@ check('an unknown job seeker -> 404', (await call('POST', '/admin/encode/999999/
 check('a bad id -> 400', (await call('GET', '/admin/encode/abc', adminT)).status === 400);
 
 console.log('\n=== Needs Revision: PESO fixes and resubmits ===');
-await conn.query("UPDATE job_seekers SET nsrp_status = 'needs_revision', nsrp_review_notes = 'Check the address' WHERE id = ?", [rosaId]);
+// As if the job seeker had certified in the app before the profile was returned: PESO's resubmission must clear it.
+await conn.query("UPDATE job_seekers SET nsrp_status = 'needs_revision', nsrp_review_notes = 'Check the address', nsrp_certified_at = '2026-11-01 09:00:00' WHERE id = ?", [rosaId]);
 check('Needs Revision can be encoded again', (await call('POST', `/admin/encode/${rosaId}/profile`, adminT, body)).status === 200);
 const re = await call('POST', `/admin/encode/${rosaId}/submit`, adminT, { paper_form_signed: true });
 rosa = await row(rosaId);
 check('resubmitted: Submitted, PESO note cleared', re.status === 200 && rosa.nsrp_status === 'submitted' && rosa.nsrp_review_notes === null);
+check('an earlier in-app certification time is cleared (PESO encoded these answers)', rosa.nsrp_certified_at === null, String(rosa.nsrp_certified_at));
 check('PESO Admin gets "NSRP Profile Resubmitted by PESO"', ((await call('GET', '/notifications', adminT)).data?.notifications || []).some((a) => a.title === 'NSRP Profile Resubmitted by PESO'));
 
 console.log('\n=== Deactivated account ===');

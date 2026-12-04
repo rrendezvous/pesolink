@@ -7,7 +7,8 @@
 //   POST /api/admin/encode/:jobSeekerId/submit    send it for verification; needs paper_form_signed: true
 // PESO may encode only a profile that is Not Submitted or Needs Revision (the states in which a job seeker can
 // edit and submit), of an active account. It is then verified in the normal NSRP queue. The job seeker's own
-// certification time (nsrp_certified_at) is NOT set: the signed paper NSRP Form 1 kept at PESO stands in for it.
+// certification time (nsrp_certified_at) is left empty (cleared if set before): the signed paper NSRP Form 1 kept at
+// PESO stands in for it.
 // No database change.
 // ============================================================
 const express = require('express');
@@ -16,7 +17,7 @@ const db = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { isValidEmail, INVALID_EMAIL_MESSAGE } = require('../services/email');
 const { validateReferralReadiness, refreshProfileCompleted } = require('../services/nsrpProfileValidation');
-const { NSRP_STATUS_LABELS, lockJobSeeker } = require('../services/nsrpReview');
+const { NSRP_STATUS_LABELS, lockJobSeeker, notifyAdminsOfSubmission } = require('../services/nsrpReview');
 const { dateOfBirthError } = require('../services/nsrpForm');
 const { readProfileBody, saveProfileFields, replaceSkills, savedSkills } = require('../services/nsrpSave');
 
@@ -28,13 +29,14 @@ const caps = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
 
 // POST /api/admin/encode/enrol
 router.post('/enrol', async (req, res) => {
-  const { email, password, date_of_birth: dob, confirm_new_person: confirmNewPerson } = req.body || {};
+  const { email, password, confirm_new_person: confirmNewPerson } = req.body || {};
+  const dob = String(req.body?.date_of_birth || '').trim();
   const firstName = caps(req.body?.first_name);
   const middleName = caps(req.body?.middle_name);
   const lastName = caps(req.body?.last_name);
   const suffix = caps(req.body?.suffix);
   if (!firstName || !lastName) return res.status(400).json({ error: 'First name and last name are required.' });
-  if (!String(dob || '').trim()) return res.status(400).json({ error: 'Date of birth is required.' });
+  if (!dob) return res.status(400).json({ error: 'Date of birth is required.' });
   const dobError = dateOfBirthError(dob);
   if (dobError) return res.status(400).json({ error: dobError });
   const cleanEmail = String(email || '').trim().toLowerCase();
@@ -169,8 +171,9 @@ router.post('/:jobSeekerId/profile', async (req, res) => {
   if (!id) return res.status(400).json({ error: 'Invalid job seeker' });
   const { fields, error: dobError } = readProfileBody(req.body);
   if (dobError) return res.status(400).json({ error: dobError });
-  const conn = await db.getConnection();
+  let conn;
   try {
+    conn = await db.getConnection();
     await conn.beginTransaction();
     const check = await lockForEncoding(conn, id);
     if (!check.seeker) { await conn.rollback(); return res.status(check.status).json(check.body); }
@@ -179,11 +182,11 @@ router.post('/:jobSeekerId/profile', async (req, res) => {
     const [updated] = await db.query('SELECT * FROM job_seekers WHERE id = ?', [id]);
     res.json({ message: 'Profile updated', profile: updated[0], referral_requirements: requirements });
   } catch (err) {
-    await conn.rollback();
+    if (conn) await conn.rollback();
     console.error('[Admin Encode profile]', err);
     res.status(500).json({ error: 'Failed to save the profile' });
   } finally {
-    conn.release();
+    if (conn) conn.release();
   }
 });
 
@@ -193,8 +196,9 @@ router.post('/:jobSeekerId/skills', async (req, res) => {
   if (!id) return res.status(400).json({ error: 'Invalid job seeker' });
   const { skills } = req.body || {};
   if (!Array.isArray(skills)) return res.status(400).json({ error: 'skills must be an array' });
-  const conn = await db.getConnection();
+  let conn;
   try {
+    conn = await db.getConnection();
     await conn.beginTransaction();
     const check = await lockForEncoding(conn, id);
     if (!check.seeker) { await conn.rollback(); return res.status(check.status).json(check.body); }
@@ -202,11 +206,11 @@ router.post('/:jobSeekerId/skills', async (req, res) => {
     await conn.commit();
     res.json({ message: 'Skills updated', skills: await savedSkills(db, id) });
   } catch (err) {
-    await conn.rollback();
+    if (conn) await conn.rollback();
     console.error('[Admin Encode skills]', err);
     res.status(500).json({ error: 'Failed to save the skills' });
   } finally {
-    conn.release();
+    if (conn) conn.release();
   }
 });
 
@@ -220,8 +224,9 @@ router.post('/:jobSeekerId/submit', async (req, res) => {
       code: 'PAPER_FORM_REQUIRED',
     });
   }
-  const conn = await db.getConnection();
+  let conn;
   try {
+    conn = await db.getConnection();
     await conn.beginTransaction();
     const check = await lockForEncoding(conn, id);
     if (!check.seeker) { await conn.rollback(); return res.status(check.status).json(check.body); }
@@ -235,21 +240,18 @@ router.post('/:jobSeekerId/submit', async (req, res) => {
     }
     const seeker = check.seeker;
     const resubmit = seeker.nsrp_status === 'needs_revision';
-    // nsrp_certified_at stays as it is: the job seeker did not accept the statement in the app.
+    // These answers were encoded by PESO, not accepted by the job seeker in the app: clear any earlier in-app
+    // certification time (e.g. from a profile the job seeker submitted before it was returned for revision).
     await conn.query(
-      "UPDATE job_seekers SET nsrp_status = 'submitted', nsrp_submitted_at = NOW(), nsrp_review_notes = NULL WHERE id = ?",
+      "UPDATE job_seekers SET nsrp_status = 'submitted', nsrp_submitted_at = NOW(), nsrp_certified_at = NULL, nsrp_review_notes = NULL WHERE id = ?",
       [id]
     );
-    const name = `${seeker.first_name || ''} ${seeker.last_name || ''}`.trim();
-    await conn.query(
-      `INSERT INTO notifications (user_id, title, message, type, related_id, related_type)
-       SELECT id, ?, ?, 'nsrp_review', ?, 'job_seeker'
-       FROM users WHERE role = 'admin' AND account_status = 'active'`,
-      [
-        resubmit ? 'NSRP Profile Resubmitted by PESO' : 'NSRP Profile Encoded by PESO',
-        `${name}'s NSRP profile was encoded at the PESO office and sent for verification (signed paper NSRP Form 1 on file).`,
-        id,
-      ]
+    // The alert names the PESO Admin who encoded it and confirmed the signed paper form (the only record, no new column).
+    await notifyAdminsOfSubmission(
+      conn,
+      { ...seeker, id },
+      resubmit ? 'NSRP Profile Resubmitted by PESO' : 'NSRP Profile Encoded by PESO',
+      `- NSRP profile encoded at the PESO office by ${req.user.email} and sent for verification (signed paper NSRP Form 1 on file).`
     );
     await conn.query(
       `INSERT INTO notifications (user_id, title, message, type, related_id, related_type)
@@ -259,11 +261,11 @@ router.post('/:jobSeekerId/submit', async (req, res) => {
     await conn.commit();
     res.json({ message: 'NSRP profile sent for verification', nsrp_status: 'submitted' });
   } catch (err) {
-    await conn.rollback();
+    if (conn) await conn.rollback();
     console.error('[Admin Encode submit]', err);
     res.status(500).json({ error: 'Failed to submit the profile' });
   } finally {
-    conn.release();
+    if (conn) conn.release();
   }
 });
 

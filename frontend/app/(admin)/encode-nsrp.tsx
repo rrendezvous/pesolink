@@ -18,6 +18,8 @@ import { NSRP_SKILL_CATEGORY, section8SkillIds } from '../../src/utils/skills';
 import { api, getApiError } from '../../src/api/client';
 import { birthDateError } from '../../src/utils/dates';
 import { NSRP_STATUS_LABELS } from '../../src/utils/referral';
+import { nsrpCountChanged } from '../../src/utils/adminBadge';
+import { alertCountChanged } from '../../src/utils/alertBadge';
 import {
   profileSnapshot, defaultNsrpFullData, getMissingRequiredItems, REQUIRED_MESSAGE, REQUIRED_ITEM_COUNT, formFromProfile, profileSaveBody,
 } from '../../src/utils/nsrpProfile';
@@ -39,6 +41,7 @@ export default function EncodeNsrp() {
   const [submitting, setSubmitting] = useState(false);
   const saved = useRef<string | null>(null);
   const loadToken = useRef(0);
+  const loadedId = useRef<string | null>(null);
 
   const load = useCallback(() => {
     const token = ++loadToken.current;
@@ -60,6 +63,7 @@ export default function EncodeNsrp() {
         setSkills(k);
         setAllSkills(s.data.skills || []);
         saved.current = profileSnapshot(f, fullData, k);
+        loadedId.current = String(id);
         setInfo({
           id: String(id),
           name: [prof.first_name, prof.middle_name, prof.last_name].filter(Boolean).join(' '),
@@ -75,11 +79,16 @@ export default function EncodeNsrp() {
       }
     })();
   }, [id]);
-  useFocusEffect(useCallback(() => { load(); return () => { loadToken.current += 1; }; }, [load]));
-
   const unsaved = () => saved.current !== null && profileSnapshot(form, full, skills) !== saved.current;
   const unsavedRef = useRef(unsaved);
   useEffect(() => { unsavedRef.current = unsaved; });
+  // Coming back to this screen (e.g. after a tab) reloads it, except while this job seeker's typed answers are
+  // not saved yet: those stay (reloading would replace them with the saved copy).
+  useFocusEffect(useCallback(() => {
+    if (!(loadedId.current === String(id) && unsavedRef.current())) load();
+    return () => { loadToken.current += 1; };
+  }, [load, id]));
+
   const backToList = useCallback(() => router.navigate('/(admin)/manage-job-seekers'), [router]);
   // Leaving with unsaved answers asks first (Back link and the Android Back button).
   const leave = useCallback(() => {
@@ -149,6 +158,9 @@ export default function EncodeNsrp() {
     try {
       await saveAll();
       await api.post(`/admin/encode/${id}/submit`, { paper_form_signed: true });
+      // A new Submitted profile and a new alert for PESO: refresh the NSRP and Alerts tab badges.
+      nsrpCountChanged();
+      alertCountChanged();
       Alert.alert(
         'Sent for Verification',
         `${info?.name || 'The job seeker'}'s NSRP profile is now Submitted. Verify it in the NSRP list, as for any job seeker.`,
