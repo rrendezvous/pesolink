@@ -5,13 +5,14 @@
 // Step 2: app/(admin)/encode-nsrp.tsx (the NSRP form, same rules as the job seeker's Profile).
 // Backend: routes/adminEncode.js.
 // ============================================================
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Card, Button, BackLink, Input } from '../../src/components/ui';
 import { api, getApiError } from '../../src/api/client';
 import { maskMdy, mdyToIso, birthDateError } from '../../src/utils/dates';
+import { useWebLeaveWarning } from '../../src/utils/webLeaveWarning';
 import { Colors, Spacing, FontSize, Radius } from '../../src/constants/theme';
 
 type Warn = Partial<Record<'first_name' | 'last_name' | 'dob' | 'email' | 'password' | 'password2', string>>;
@@ -32,6 +33,13 @@ export default function EnrolJobSeeker() {
   const [warn, setWarn] = useState<Warn>({});
   const [saving, setSaving] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
+  // PESO Admin website: the browser asks before a refresh or closing the tab loses what was typed here.
+  const typed = useRef(false);
+  useEffect(() => {
+    typed.current = [firstName, middleName, lastName, suffix, dobText, email, password, password2].some((v) => v.trim() !== '');
+  });
+  const hasTyped = useCallback(() => typed.current, []);
+  useWebLeaveWarning(hasTyped);
   const clear = (k: keyof Warn) => setWarn((w) => ({ ...w, [k]: undefined }));
   const resetForm = () => {
     setFirstName(''); setMiddleName(''); setLastName(''); setSuffix(''); setDobText('');

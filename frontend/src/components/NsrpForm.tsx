@@ -767,7 +767,7 @@ const styles = StyleSheet.create({
   pickerPlaceholder: { color: Colors.grayLight },
   pickerChevron: { fontSize: FontSize.md, color: Colors.gray, marginLeft: 8 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: Spacing.lg },
-  modalCard: { backgroundColor: Colors.white, borderRadius: Radius.md, padding: Spacing.md, maxHeight: '85%' },
+  modalCard: { width: '100%', maxWidth: 560, alignSelf: 'center', backgroundColor: Colors.white, borderRadius: Radius.md, padding: Spacing.md, maxHeight: '85%' },
   searchBox: {
     borderWidth: 1, borderColor: Colors.borderSoft, borderRadius: Radius.sm, paddingHorizontal: 12, paddingVertical: 10,
     fontSize: FontSize.md, color: Colors.textDark, marginBottom: Spacing.sm,

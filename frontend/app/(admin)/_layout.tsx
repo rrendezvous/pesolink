@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { TouchableOpacity } from 'react-native';
+import { Platform, TouchableOpacity } from 'react-native';
 import { Tabs, usePathname, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,7 +42,9 @@ function LogoutTabButton({ children, ...props }: any) {
 export default function AdminLayout() {
   const insets = useSafeAreaInsets();
   const bottomInset = insets.bottom || 0;
-  const tabBarBottomPadding = Math.max(8 + bottomInset, 16);
+  // On the PESO Admin website the phone padding left no room for the tab labels (they were squeezed to 0 height).
+  const isWeb = Platform.OS === 'web';
+  const tabBarBottomPadding = isWeb ? 8 : Math.max(8 + bottomInset, 16);
   const pathname = usePathname();
   const unreadAlerts = useUnreadAlertCount(pathname);
   const [pendingNsrp, setPendingNsrp] = useState(0);
@@ -75,7 +77,7 @@ export default function AdminLayout() {
         tabBarShowLabel: true,
         tabBarLabelPosition: 'below-icon',
         tabBarStyle: {
-          height: 64 + bottomInset,
+          height: (isWeb ? 68 : 64) + bottomInset,
           paddingTop: 6,
           paddingBottom: tabBarBottomPadding,
           borderTopWidth: 0,

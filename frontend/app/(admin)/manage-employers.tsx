@@ -272,6 +272,8 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.sm },
   modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalCard: {
+    // Same width as the page column on the PESO Admin website (phones are narrower, so no change there).
+    width: '100%', maxWidth: 960, alignSelf: 'center',
     backgroundColor: Colors.white,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,

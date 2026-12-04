@@ -23,6 +23,8 @@ const primaryButtonShadow = Platform.OS === 'web'
       elevation: 4,
     };
 
+const isWeb = Platform.OS === 'web';
+
 export default function Index() {
   const router = useRouter();
   const { user, loading } = useAuth();
@@ -46,10 +48,12 @@ export default function Index() {
         <BriefcaseMark size="large" />
         <View style={styles.titleBlock}>
           <Text testID="app-title" style={styles.title}>PESO-Link MisOr</Text>
-          <Text style={styles.titleAccent}>Mobile</Text>
+          <Text style={styles.titleAccent}>{isWeb ? 'PESO Admin' : 'Mobile'}</Text>
         </View>
         <Text style={styles.description}>
-          Employment registration and validation support for PESO Misamis Oriental.
+          {isWeb
+            ? 'PESO Admin website for PESO Misamis Oriental. Job seekers and employers use the mobile app.'
+            : 'Employment registration and validation support for PESO Misamis Oriental.'}
         </Text>
       </View>
 
@@ -63,15 +67,18 @@ export default function Index() {
           <Text style={styles.primaryButtonText}>Get Started</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          testID="register-cta"
-          onPress={() => router.push('/register')}
-          activeOpacity={0.75}
-          style={styles.signUpRow}
-        >
-          <Text style={styles.signUpText}>Don&apos;t have an account?</Text>
-          <Text style={styles.signUpLink}> Sign Up</Text>
-        </TouchableOpacity>
+        {/* The website is for PESO Admin only: job seekers sign up on the mobile app. */}
+        {!isWeb && (
+          <TouchableOpacity
+            testID="register-cta"
+            onPress={() => router.push('/register')}
+            activeOpacity={0.75}
+            style={styles.signUpRow}
+          >
+            <Text style={styles.signUpText}>Don&apos;t have an account?</Text>
+            <Text style={styles.signUpLink}> Sign Up</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );

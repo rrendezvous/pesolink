@@ -13,6 +13,10 @@ import { api, getApiError } from '../src/api/client';
 import { useAuth } from '../src/context/AuthContext';
 import { Colors, Spacing, FontSize, Radius } from '../src/constants/theme';
 
+// The website is for PESO Admin only; job seekers and employers sign in on the mobile app.
+const isWeb = Platform.OS === 'web';
+const WEB_NOT_ADMIN = 'The PESO-Link MisOr website is for PESO Admin. Job seekers and employers, please sign in on the PESO-Link MisOr mobile app.';
+
 export default function Login() {
   const router = useRouter();
   const { login } = useAuth();
@@ -28,6 +32,11 @@ export default function Login() {
     setLoading(true);
     try {
       const res = await api.post('/auth/login', { email: email.trim(), password });
+      if (isWeb && res.data.user?.role !== 'admin') {
+        // Not saved: no job seeker or employer session is kept on the website.
+        Alert.alert('Use the Mobile App', WEB_NOT_ADMIN);
+        return;
+      }
       await login(res.data.token, res.data.user);
       const role = res.data.user.role;
       if (role === 'job_seeker') router.replace('/(seeker)/dashboard');
@@ -49,7 +58,9 @@ export default function Login() {
         <View style={styles.topBlock}>
           <Text style={styles.kicker}>PESO-Link MisOr</Text>
           <Text style={styles.title}>Welcome</Text>
-          <Text style={styles.subtitle}>Enter your account details to continue.</Text>
+          <Text style={styles.subtitle}>
+            {isWeb ? 'PESO Admin website. Sign in with your PESO Admin account.' : 'Enter your account details to continue.'}
+          </Text>
         </View>
 
         <View style={styles.sheet}>
@@ -79,10 +90,16 @@ export default function Login() {
             style={{ marginTop: Spacing.md }}
           />
 
-          <Text style={styles.linkText} onPress={() => router.push('/register')} testID="go-register">
-            New job seeker? <Text style={styles.link}>Create an account</Text>
-          </Text>
-          <Text style={styles.footNote}>Employer accounts are created by PESO Admin.</Text>
+          {isWeb ? (
+            <Text style={styles.footNote}>Job seekers and employers use the PESO-Link MisOr mobile app.</Text>
+          ) : (
+            <>
+              <Text style={styles.linkText} onPress={() => router.push('/register')} testID="go-register">
+                New job seeker? <Text style={styles.link}>Create an account</Text>
+              </Text>
+              <Text style={styles.footNote}>Employer accounts are created by PESO Admin.</Text>
+            </>
+          )}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

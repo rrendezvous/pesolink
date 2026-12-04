@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
   empty: { fontSize: FontSize.sm, color: Colors.gray, paddingVertical: 12, paddingHorizontal: 8 },
   requiredNote: { color: StatusColors.needs_revision.text, fontSize: FontSize.xs, fontWeight: '700', marginTop: 4 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: Spacing.lg },
-  modalCard: { backgroundColor: Colors.white, borderRadius: Radius.md, padding: Spacing.md, maxHeight: '88%' },
+  modalCard: { width: '100%', maxWidth: 560, alignSelf: 'center', backgroundColor: Colors.white, borderRadius: Radius.md, padding: Spacing.md, maxHeight: '88%' },
   modalTitle: { fontSize: FontSize.md, fontWeight: '900', color: Colors.textDark },
   source: { fontSize: FontSize.xs, color: Colors.gray, marginBottom: Spacing.sm },
   searchBox: {

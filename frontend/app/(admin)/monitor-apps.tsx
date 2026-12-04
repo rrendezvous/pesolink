@@ -382,6 +382,8 @@ const styles = StyleSheet.create({
   countLabel: { fontSize: FontSize.xs, fontWeight: '700', color: Colors.gray },
   modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalCard: {
+    // Same width as the page column on the PESO Admin website (phones are narrower, so no change there).
+    width: '100%', maxWidth: 960, alignSelf: 'center',
     backgroundColor: Colors.white,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,

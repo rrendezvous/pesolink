@@ -1,31 +1,77 @@
-import React from 'react';
-import { Stack } from 'expo-router';
+import React, { useEffect } from 'react';
+import { Platform, View, StyleSheet } from 'react-native';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { AuthProvider } from '../src/context/AuthContext';
+import { AuthProvider, useAuth } from '../src/context/AuthContext';
+import { installWebAlert, WebAlertHost } from '../src/components/WebAlertHost';
 import { Colors } from '../src/constants/theme';
 
+// On the web, popups are drawn by the app (react-native-web's Alert.alert does nothing).
+installWebAlert();
+
+const isWeb = Platform.OS === 'web';
+
+/**
+ * The website is for PESO Admin only (panel revision Dec 2026: "Create a simple Admin side").
+ * Job seekers and employers use the mobile app, so on the web their screens and sign-up are not opened.
+ */
+function WebAdminOnly() {
+  const segments = useSegments();
+  const router = useRouter();
+  const { user, loading, logout } = useAuth();
+  const first = segments[0] as string | undefined;
+
+  useEffect(() => {
+    if (!isWeb || loading) return;
+    if (user && user.role !== 'admin') {
+      // A job seeker or employer session (e.g. from an old browser tab): not used on the website.
+      logout().then(() => router.replace('/'));
+      return;
+    }
+    if (first === '(seeker)' || first === '(employer)' || first === 'register') router.replace('/');
+  }, [first, user, loading, logout, router]);
+
+  return null;
+}
+
 export default function RootLayout() {
+  const stack = (
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: Colors.primary },
+        headerTintColor: Colors.white,
+        headerTitleStyle: { fontWeight: '700' },
+        contentStyle: { backgroundColor: Colors.lightBg },
+      }}
+    >
+      <Stack.Screen name="index" options={{ headerShown: false }} />
+      <Stack.Screen name="login" options={{ title: 'Sign In' }} />
+      <Stack.Screen name="register" options={{ title: 'Create Account' }} />
+      <Stack.Screen name="(seeker)" options={{ headerShown: false }} />
+      <Stack.Screen name="(employer)" options={{ headerShown: false }} />
+      <Stack.Screen name="(admin)" options={{ headerShown: false }} />
+    </Stack>
+  );
+
   return (
     <SafeAreaProvider>
       <AuthProvider>
         <StatusBar style="light" />
-        <Stack
-          screenOptions={{
-            headerStyle: { backgroundColor: Colors.primary },
-            headerTintColor: Colors.white,
-            headerTitleStyle: { fontWeight: '700' },
-            contentStyle: { backgroundColor: Colors.lightBg },
-          }}
-        >
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="login" options={{ title: 'Sign In' }} />
-          <Stack.Screen name="register" options={{ title: 'Create Account' }} />
-          <Stack.Screen name="(seeker)" options={{ headerShown: false }} />
-          <Stack.Screen name="(employer)" options={{ headerShown: false }} />
-          <Stack.Screen name="(admin)" options={{ headerShown: false }} />
-        </Stack>
+        {isWeb ? (
+          // Laptop screens: the app keeps a comfortable reading width, centred on the page.
+          <View style={styles.webPage}>
+            <View style={styles.webColumn}>{stack}</View>
+          </View>
+        ) : stack}
+        {isWeb && <WebAdminOnly />}
+        <WebAlertHost />
       </AuthProvider>
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  webPage: { flex: 1, backgroundColor: Colors.primaryDark, alignItems: 'center' },
+  webColumn: { flex: 1, width: '100%', maxWidth: 960, backgroundColor: Colors.lightBg },
+});

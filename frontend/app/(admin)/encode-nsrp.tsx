@@ -20,6 +20,7 @@ import { birthDateError } from '../../src/utils/dates';
 import { NSRP_STATUS_LABELS } from '../../src/utils/referral';
 import { nsrpCountChanged } from '../../src/utils/adminBadge';
 import { alertCountChanged } from '../../src/utils/alertBadge';
+import { useWebLeaveWarning } from '../../src/utils/webLeaveWarning';
 import {
   profileSnapshot, defaultNsrpFullData, getMissingRequiredItems, REQUIRED_MESSAGE, REQUIRED_ITEM_COUNT, formFromProfile, profileSaveBody,
 } from '../../src/utils/nsrpProfile';
@@ -82,6 +83,9 @@ export default function EncodeNsrp() {
   const unsaved = () => saved.current !== null && profileSnapshot(form, full, skills) !== saved.current;
   const unsavedRef = useRef(unsaved);
   useEffect(() => { unsavedRef.current = unsaved; });
+  // PESO Admin website: the browser also asks before a refresh or closing the tab loses typed answers.
+  const hasUnsaved = useCallback(() => unsavedRef.current(), []);
+  useWebLeaveWarning(hasUnsaved);
   // Coming back to this screen (e.g. after a tab) reloads it, except while this job seeker's typed answers are
   // not saved yet: those stay (reloading would replace them with the saved copy).
   useFocusEffect(useCallback(() => {
