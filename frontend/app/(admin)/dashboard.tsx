@@ -13,12 +13,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { api, getApiError } from '../../src/api/client';
 import { useAuth } from '../../src/context/AuthContext';
 import { Colors, Spacing, FontSize, Radius, Shadow, StatusColors } from '../../src/constants/theme';
+import { useWideWeb, webHeader } from '../../src/utils/webLayout';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export default function AdminDashboard() {
+  // PESO Admin website on a laptop: light page header (phones: unchanged).
+  const wide = useWideWeb();
   const router = useRouter();
   const { user } = useAuth();
   const [stats, setStats] = useState<any>(null);
@@ -59,10 +62,10 @@ export default function AdminDashboard() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
         testID="admin-dashboard"
       >
-        <View style={styles.header}>
-          <Text style={styles.kicker}>PESO-Link MisOr</Text>
-          <Text style={styles.headerTitle}>Admin Console</Text>
-          <Text style={styles.headerSub} numberOfLines={1}>
+        <View style={[styles.header, wide && webHeader.header]}>
+          <Text style={[styles.kicker, wide && webHeader.hidden]}>PESO-Link MisOr</Text>
+          <Text style={[styles.headerTitle, wide && webHeader.title]}>Admin Console</Text>
+          <Text style={[styles.headerSub, wide && webHeader.sub]} numberOfLines={1}>
             PESO Misamis Oriental{user?.email ? ` · ${user.email}` : ''}
           </Text>
         </View>
@@ -110,6 +113,9 @@ export default function AdminDashboard() {
             </TouchableOpacity>
           )}
 
+          {/* Wide website: the two stat groups side by side (4 cards in one row). Phones: one under the other. */}
+          <View style={wide ? styles.wideRow : undefined}>
+          <View style={wide ? styles.wideCol : undefined}>
           <Text style={styles.sectionTitle}>Referral Routing</Text>
           <View style={styles.routingRow}>
             <RoutingCard
@@ -128,6 +134,8 @@ export default function AdminDashboard() {
             />
           </View>
 
+          </View>
+          <View style={wide ? styles.wideCol : undefined}>
           {/* Panel revision (Dec 2026): how many NSRP form pages were scanned with the OCR Assistant.
               Each page is one upload (page 1 and page 2 count separately). */}
           <Text style={styles.sectionTitle}>Scanned NSRP Forms (OCR Assistant)</Text>
@@ -152,11 +160,14 @@ export default function AdminDashboard() {
               {plural(Number(stats.scanned_nsrp_job_seekers) || 0, 'job seeker', 'job seekers')} used the OCR Assistant.
             </Text>
           )}
+          </View>
+          </View>
 
           <Text style={styles.sectionTitle}>Manage</Text>
-          <View style={styles.stack}>
+          <View style={[styles.stack, wide && styles.wideRow]}>
             <ActionButton
               testID="action-employers"
+              style={wide ? styles.wideCol : undefined}
               icon="business-outline"
               label="Employers"
               detail={stats ? plural(Number(stats.total_employers) || 0, 'account', 'accounts') : 'Create, approve and manage employer accounts'}
@@ -164,6 +175,7 @@ export default function AdminDashboard() {
             />
             <ActionButton
               testID="action-jobs"
+              style={wide ? styles.wideCol : undefined}
               icon="briefcase-outline"
               label="Job Posts"
               detail={stats ? `${stats.active_jobs} active / ${stats.total_jobs} total` : 'Monitor and close job posts'}
@@ -171,6 +183,7 @@ export default function AdminDashboard() {
             />
             <ActionButton
               testID="action-reports"
+              style={wide ? styles.wideCol : undefined}
               icon="bar-chart-outline"
               label="Reports"
               detail="Registered, referred and placed job seekers (PDF)"
@@ -228,11 +241,11 @@ function RoutingCard({
   );
 }
 
-function ActionButton({
+function ActionButton({ style,
   label, detail, onPress, testID, icon,
-}: { label: string; detail: string; onPress: () => void; testID?: string; icon: IconName }) {
+}: { style?: any; label: string; detail: string; onPress: () => void; testID?: string; icon: IconName }) {
   return (
-    <TouchableOpacity testID={testID} onPress={onPress} activeOpacity={0.75} style={styles.actionBtn} accessibilityRole="button">
+    <TouchableOpacity testID={testID} onPress={onPress} activeOpacity={0.75} style={[styles.actionBtn, style]} accessibilityRole="button">
       <View style={styles.actionIcon}>
         <Ionicons name={icon} size={22} color={Colors.primary} />
       </View>
@@ -291,6 +304,9 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   stack: { gap: Spacing.sm, marginBottom: Spacing.md },
+  // Wide website only (see useWideWeb): groups and tiles side by side.
+  wideRow: { flexDirection: 'row', gap: Spacing.md },
+  wideCol: { flex: 1 },
 
   // Needs your attention: the only amber element, so it is seen first.
   attnCard: {

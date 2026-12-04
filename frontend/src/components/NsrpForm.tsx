@@ -12,6 +12,7 @@ import { Colors, Spacing, FontSize, Radius, StatusColors } from '../constants/th
 import { birthDateError, isoToMdy, maskMdy, mdyToIso } from '../utils/dates';
 import { COUNTRIES } from '../constants/countries';
 import { OccupationPicker, isListedOccupation } from './OccupationPicker';
+import { TAP } from '../utils/webLayout';
 
 export const SEX_OPTIONS = [{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }];
 export const CIVIL_OPTIONS = [
@@ -647,7 +648,7 @@ function CountryPicker({
       </TouchableOpacity>
       {!!warning && <Text testID={testID ? `${testID}-check` : undefined} style={styles.requiredNote}>{`Check: ${warning}`}</Text>}
       {!warning && !known && (
-        <Text testID={testID ? `${testID}-unlisted` : undefined} style={styles.requiredNote}>Check: not in the country list. Tap to choose the country.</Text>
+        <Text testID={testID ? `${testID}-unlisted` : undefined} style={styles.requiredNote}>{`Check: not in the country list. ${TAP} to choose the country.`}</Text>
       )}
       <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
         <View style={styles.modalBackdrop}>

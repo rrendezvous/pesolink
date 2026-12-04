@@ -4,12 +4,13 @@
 import React from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ActivityIndicator,
-  StyleSheet, ViewStyle, TextStyle, KeyboardTypeOptions,
+  StyleSheet, ViewStyle, TextStyle, KeyboardTypeOptions, Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   Colors, Spacing, FontSize, Radius, Shadow, StatusColors, StatusLabels,
 } from '../constants/theme';
+import { useWideWeb } from '../utils/webLayout';
 
 export function Button({
   title, onPress, variant = 'primary', loading, disabled, testID, style,
@@ -23,13 +24,18 @@ export function Button({
   style?: ViewStyle;
 }) {
   const isDisabled = disabled || loading;
+  // PESO Admin website: desktop-size buttons in normal case, and red actions as red outline buttons (the
+  // confirmation popup that follows keeps solid red). Phones: unchanged.
+  const web = Platform.OS === 'web';
+  const outlineDanger = web && variant === 'danger';
   const bgColor =
+    outlineDanger ? Colors.white :
     variant === 'primary' ? Colors.primary :
     variant === 'secondary' ? Colors.white :
     variant === 'danger' ? Colors.error :
     Colors.accent;
-  const textColor = variant === 'secondary' ? Colors.primary : Colors.white;
-  const borderColor = variant === 'secondary' ? Colors.primary : 'transparent';
+  const textColor = outlineDanger ? Colors.error : variant === 'secondary' ? Colors.primary : Colors.white;
+  const borderColor = outlineDanger ? Colors.error : variant === 'secondary' ? Colors.primary : 'transparent';
 
   return (
     <TouchableOpacity
@@ -39,6 +45,7 @@ export function Button({
       activeOpacity={0.8}
       style={[
         btn.base,
+        web && btn.webBase,
         variant === 'primary' && btn.primary,
         { backgroundColor: bgColor, borderColor, opacity: isDisabled ? 0.6 : 1 },
         style,
@@ -47,7 +54,7 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={textColor} />
       ) : (
-        <Text style={[btn.text, { color: textColor }]}>{title}</Text>
+        <Text style={[btn.text, web && btn.webText, { color: textColor }]}>{title}</Text>
       )}
     </TouchableOpacity>
   );
@@ -72,6 +79,9 @@ const btn = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0,
   },
+  // Website only (see Button).
+  webBase: { minHeight: 44, paddingVertical: 10 },
+  webText: { textTransform: 'none', fontSize: FontSize.sm },
 });
 
 export function Input({
@@ -272,10 +282,13 @@ export function Chip({
 }
 
 export function Row({ left, right, style }: { left: string; right: string | number; style?: TextStyle }) {
+  // Wide PESO Admin website: the label in a fixed column with the value right beside it (phones: label left,
+  // value right).
+  const wide = useWideWeb();
   return (
     <View style={row.base}>
-      <Text style={row.left}>{left}</Text>
-      <Text style={[row.right, style]}>
+      <Text style={[row.left, wide && row.leftWide]}>{left}</Text>
+      <Text style={[row.right, wide && row.rightWide, style]}>
         {right}
       </Text>
     </View>
@@ -303,10 +316,15 @@ const row = StyleSheet.create({
     flex: 1.2,
     textAlign: 'right',
   },
+  // Explicit grow/shrink/basis: the phone style's flex: 1 would otherwise keep the label column too narrow.
+  leftWide: { flexGrow: 0, flexShrink: 0, flexBasis: 190, width: 190 },
+  rightWide: { flexGrow: 1, flexShrink: 1, flexBasis: 0, textAlign: 'left' },
 });
 
 // Back link for screens opened from a dashboard instead of the tab bar (iPhones have no back button).
 export function BackLink({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
+  // On the wide PESO Admin website the page header is light, so the link is green (phones: unchanged).
+  const wide = useWideWeb();
   return (
     <TouchableOpacity
       testID={testID}
@@ -317,8 +335,8 @@ export function BackLink({ label, onPress, testID }: { label: string; onPress: (
       accessibilityLabel={`Back to ${label}`}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
     >
-      <Ionicons name="chevron-back" size={18} color={Colors.cardHighlight} />
-      <Text style={backLink.text}>{label}</Text>
+      <Ionicons name="chevron-back" size={18} color={wide ? Colors.primary : Colors.cardHighlight} />
+      <Text style={[backLink.text, wide && { color: Colors.primary }]}>{label}</Text>
     </TouchableOpacity>
   );
 }

@@ -11,6 +11,7 @@ import { useRouter } from 'expo-router';
 import { Button, Input } from '../src/components/ui';
 import { api, getApiError } from '../src/api/client';
 import { useAuth } from '../src/context/AuthContext';
+import { WebSignIn } from '../src/components/WebSignIn';
 import { Colors, Spacing, FontSize, Radius } from '../src/constants/theme';
 
 // The website is for PESO Admin only; job seekers and employers sign in on the mobile app.
@@ -23,18 +24,23 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  // Website only: the message shown under the form (the phone app uses popups).
+  const [webError, setWebError] = useState('');
 
   const handleLogin = async () => {
+    if (loading) return;
     if (!email || !password) {
-      Alert.alert('Required', 'Please enter both email and password.');
+      if (isWeb) setWebError('Enter your email and password.');
+      else Alert.alert('Required', 'Please enter both email and password.');
       return;
     }
+    setWebError('');
     setLoading(true);
     try {
       const res = await api.post('/auth/login', { email: email.trim(), password });
       if (isWeb && res.data.user?.role !== 'admin') {
         // Not saved: no job seeker or employer session is kept on the website.
-        Alert.alert('Use the Mobile App', WEB_NOT_ADMIN);
+        setWebError(WEB_NOT_ADMIN);
         return;
       }
       await login(res.data.token, res.data.user);
@@ -43,11 +49,26 @@ export default function Login() {
       else if (role === 'employer') router.replace('/(employer)/dashboard');
       else router.replace('/(admin)/dashboard');
     } catch (err: any) {
-      Alert.alert('Sign In Failed', getApiError(err));
+      if (isWeb) setWebError(getApiError(err));
+      else Alert.alert('Sign In Failed', getApiError(err));
     } finally {
       setLoading(false);
     }
   };
+
+  if (isWeb) {
+    return (
+      <WebSignIn
+        email={email}
+        setEmail={(v) => { setEmail(v); setWebError(''); }}
+        password={password}
+        setPassword={(v) => { setPassword(v); setWebError(''); }}
+        loading={loading}
+        error={webError}
+        onSubmit={handleLogin}
+      />
+    );
+  }
 
   return (
     <KeyboardAvoidingView

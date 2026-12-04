@@ -5,7 +5,7 @@ import React, { useEffect } from 'react';
 import {
   View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, Platform,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { useAuth } from '../src/context/AuthContext';
 import { Colors, Spacing, FontSize } from '../src/constants/theme';
 
@@ -41,6 +41,8 @@ export default function Index() {
   if (loading || user) {
     return <SplashState />;
   }
+  // PESO Admin website: no welcome step; the website opens on the sign-in page.
+  if (isWeb) return <Redirect href="/login" />;
 
   return (
     <View style={styles.container}>

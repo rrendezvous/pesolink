@@ -15,6 +15,7 @@ import { api, getApiError } from '../../src/api/client';
 import { downloadNsrpPdf as downloadPdf } from '../../src/utils/nsrpPdf';
 import { todayIso, maskMdy, mdyToIso } from '../../src/utils/dates';
 import { Colors, Spacing, FontSize, Radius } from '../../src/constants/theme';
+import { useWideWeb, webHeader } from '../../src/utils/webLayout';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const pad = (v: number) => String(v).padStart(2, '0');
@@ -26,6 +27,8 @@ const num = (v: any) => (v === null || v === undefined ? '-' : Number(v).toLocal
 const plural = (n: number, one: string, many: string) => `${Number(n).toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 export default function Reports() {
+  // PESO Admin website on a laptop: light page header (phones: unchanged).
+  const wide = useWideWeb();
   const router = useRouter();
   const today = todayIso();
   const thisYear = Number(today.slice(0, 4));
@@ -120,11 +123,12 @@ export default function Reports() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <BackLink testID="back-home" label="Home" onPress={() => router.navigate('/(admin)/dashboard')} />
-        <Text style={styles.kicker}>PESO-Link MisOr</Text>
-        <Text style={styles.headerTitle}>Reports</Text>
-        <Text style={styles.headerSub}>Registered, referred and placed job seekers for a period, with a PDF to print</Text>
+      <View style={[styles.header, wide && webHeader.header]}>
+        {/* On the wide website this page is in the side menu, so no back link. */}
+        {!wide && <BackLink testID="back-home" label="Home" onPress={() => router.navigate('/(admin)/dashboard')} />}
+        <Text style={[styles.kicker, wide && webHeader.hidden]}>PESO-Link MisOr</Text>
+        <Text style={[styles.headerTitle, wide && webHeader.title]}>Reports</Text>
+        <Text style={[styles.headerSub, wide && webHeader.sub]}>Registered, referred and placed job seekers for a period, with a PDF to print</Text>
       </View>
       <ScrollView
         contentContainerStyle={styles.content}

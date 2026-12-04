@@ -217,7 +217,7 @@ function writePdf(pages) {
   const kids = [];
   pages.forEach((ops, i) => {
     const footer = [
-      `0.4 0.4 0.4 rg BT /F1 7.5 Tf ${LEFT} 36 Td ${pdfString('PESO-Link MisOr - PESO report (temporary format)')} Tj ET`,
+      `0.4 0.4 0.4 rg BT /F1 7.5 Tf ${LEFT} 36 Td ${pdfString('PESO-Link MisOr - PESO report')} Tj ET`,
       `BT /F1 7.5 Tf ${n(RIGHT - widthOf(`Page ${i + 1} of ${pages.length}`, 7.5))} 36 Td ${pdfString(`Page ${i + 1} of ${pages.length}`)} Tj ET 0 0 0 rg`,
     ];
     const content = Buffer.from([...ops, ...footer].join('\n'), 'latin1');
@@ -226,7 +226,7 @@ function writePdf(pages) {
   });
   objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesObj} 0 R >>`;
   objs[pagesObj - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;
-  const info = add(`<< /Title ${pdfString('PESO report (temporary format)')} /Producer ${pdfString('PESO-Link MisOr')} >>`);
+  const info = add(`<< /Title ${pdfString('PESO report')} /Producer ${pdfString('PESO-Link MisOr')} >>`);
 
   let out = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
   const offsets = [];
