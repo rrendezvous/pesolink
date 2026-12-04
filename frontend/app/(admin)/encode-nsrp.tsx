@@ -25,8 +25,11 @@ import {
   profileSnapshot, defaultNsrpFullData, getMissingRequiredItems, REQUIRED_MESSAGE, REQUIRED_ITEM_COUNT, formFromProfile, profileSaveBody,
 } from '../../src/utils/nsrpProfile';
 import { Colors, Spacing, FontSize, Radius, StatusColors } from '../../src/constants/theme';
+import { TAP, useWideWeb, webHeader } from '../../src/utils/webLayout';
 
 export default function EncodeNsrp() {
+  // PESO Admin website on a laptop: light page header (phones: unchanged).
+  const wide = useWideWeb();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [loading, setLoading] = useState(true);
@@ -180,11 +183,11 @@ export default function EncodeNsrp() {
   };
 
   const header = (
-    <View style={styles.header}>
+    <View style={[styles.header, wide && webHeader.header]}>
       <BackLink testID="encode-back" label="NSRP" onPress={leave} />
-      <Text style={styles.kicker}>PESO-Link MisOr</Text>
-      <Text style={styles.headerTitle}>Encode NSRP Form</Text>
-      <Text style={styles.headerSub} numberOfLines={2}>
+      <Text style={[styles.kicker, wide && webHeader.hidden]}>PESO-Link MisOr</Text>
+      <Text style={[styles.headerTitle, wide && webHeader.title]}>Encode NSRP Form</Text>
+      <Text style={[styles.headerSub, wide && webHeader.sub]} numberOfLines={2}>
         {info ? `${info.name} · ${info.email}` : 'At the PESO office, from the signed paper NSRP Form 1'}
       </Text>
     </View>
@@ -273,7 +276,7 @@ export default function EncodeNsrp() {
 
           <Card style={styles.sectionCard}>
             <Text style={styles.formTitle}>Skills for Job Matching *</Text>
-            <Text style={styles.help}>Tap the job seeker&apos;s skills. Skills ticked in NSRP Section VIII are added automatically.</Text>
+            <Text style={styles.help}>{TAP} the job seeker&apos;s skills. Skills ticked in NSRP Section VIII are added automatically.</Text>
             {!!requiredMarks?.skills && (
               <Text style={styles.requiredNote}>Required: pick at least one skill, or fill in NSRP Section V, VI, VII or VIII.</Text>
             )}

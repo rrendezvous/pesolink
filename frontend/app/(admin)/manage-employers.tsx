@@ -12,6 +12,7 @@ import { Card, Button, Input, EmptyState, Row, Chip, BackLink } from '../../src/
 import { api, getApiError } from '../../src/api/client';
 import { confirmAction } from '../../src/utils/confirm';
 import { Colors, Spacing, FontSize, Radius, Shadow } from '../../src/constants/theme';
+import { webActions, useWideWeb, webDialog, webHeader } from '../../src/utils/webLayout';
 
 const EMPTY_FORM = {
   email: '', password: '', company_name: '', company_address: '',
@@ -37,6 +38,8 @@ const STATE_LABELS = {
 };
 
 export default function ManageEmployers() {
+  // PESO Admin website on a laptop: light page header (phones: unchanged).
+  const wide = useWideWeb();
   const router = useRouter();
   const [employers, setEmployers] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -140,14 +143,21 @@ export default function ManageEmployers() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <BackLink testID="back-home" label="Home" onPress={() => router.navigate('/(admin)/dashboard')} />
-        <Text style={styles.kicker}>PESO-Link MisOr</Text>
-        <Text style={styles.headerTitle}>Employers</Text>
-        <Text style={styles.headerSub}>Employer accounts under PESO administrative control</Text>
+      <View style={[styles.header, wide && webHeader.header, wide && webHeader.withAction]}>
+        {/* On the wide website this page is in the side menu, so no back link. */}
+        {!wide && <BackLink testID="back-home" label="Home" onPress={() => router.navigate('/(admin)/dashboard')} />}
+        <Text style={[styles.kicker, wide && webHeader.hidden]}>PESO-Link MisOr</Text>
+        <Text style={[styles.headerTitle, wide && webHeader.title]}>Employers</Text>
+        <Text style={[styles.headerSub, wide && webHeader.sub]}>Employer accounts under PESO administrative control</Text>
+        {/* Wide website: the page's main action sits at the top right of the header. */}
+        {wide && (
+          <View style={webActions.header}>
+            <Button testID="new-employer-btn" title="+ Create Employer Account" onPress={openCreate} />
+          </View>
+        )}
       </View>
       <View style={styles.topBar}>
-        <Button testID="new-employer-btn" title="+ Create Employer Account" onPress={openCreate} />
+        {!wide && <Button testID="new-employer-btn" title="+ Create Employer Account" onPress={openCreate} />}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: Spacing.sm }}>
           {FILTERS.map((f) => (
             <Chip
@@ -186,24 +196,24 @@ export default function ManageEmployers() {
                 <Row left="Contact" right={item.contact_number || 'N/A'} />
                 <Row left="Address" right={item.company_address || 'N/A'} />
               </View>
-              <View style={styles.actions}>
+              <View style={[styles.actions, wide && webActions.row]}>
                 {state === 'pending' && (
                   <>
-                    <View style={{ flex: 1 }}><Button testID={`approve-${item.id}`} title="Approve" onPress={() => act(item, 'approve')} loading={busy} /></View>
-                    <View style={{ flex: 1 }}><Button testID={`reject-${item.id}`} title="Reject" variant="danger" onPress={() => act(item, 'reject')} loading={busy} /></View>
+                    <View style={wide ? webActions.item : { flex: 1 }}><Button testID={`approve-${item.id}`} title="Approve" onPress={() => act(item, 'approve')} loading={busy} /></View>
+                    <View style={wide ? webActions.item : { flex: 1 }}><Button testID={`reject-${item.id}`} title="Reject" variant="danger" onPress={() => act(item, 'reject')} loading={busy} /></View>
                   </>
                 )}
                 {state === 'active' && (
                   <>
-                    <View style={{ flex: 1 }}><Button testID={`edit-emp-${item.id}`} title="Edit Details" variant="secondary" onPress={() => openEdit(item)} /></View>
-                    <View style={{ flex: 1 }}><Button testID={`deactivate-emp-${item.id}`} title="Deactivate" variant="danger" onPress={() => act(item, 'deactivate')} loading={busy} /></View>
+                    <View style={wide ? webActions.item : { flex: 1 }}><Button testID={`edit-emp-${item.id}`} title="Edit Details" variant="secondary" onPress={() => openEdit(item)} /></View>
+                    <View style={wide ? webActions.item : { flex: 1 }}><Button testID={`deactivate-emp-${item.id}`} title="Deactivate" variant="danger" onPress={() => act(item, 'deactivate')} loading={busy} /></View>
                   </>
                 )}
                 {state === 'rejected' && (
-                  <View style={{ flex: 1 }}><Button testID={`approve-${item.id}`} title="Approve After All" variant="secondary" onPress={() => act(item, 'approve')} loading={busy} /></View>
+                  <View style={wide ? webActions.item : { flex: 1 }}><Button testID={`approve-${item.id}`} title="Approve After All" variant="secondary" onPress={() => act(item, 'approve')} loading={busy} /></View>
                 )}
                 {state === 'deactivated' && (
-                  <View style={{ flex: 1 }}><Button testID={`reactivate-emp-${item.id}`} title="Reactivate" variant="secondary" onPress={() => act(item, 'reactivate')} loading={busy} /></View>
+                  <View style={wide ? webActions.item : { flex: 1 }}><Button testID={`reactivate-emp-${item.id}`} title="Reactivate" variant="secondary" onPress={() => act(item, 'reactivate')} loading={busy} /></View>
                 )}
               </View>
             </Card>
@@ -211,9 +221,9 @@ export default function ManageEmployers() {
         }}
       />
 
-      <Modal visible={!!editing} transparent animationType="slide" onRequestClose={() => setEditing(null)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalBg}>
-          <View style={styles.modalCard}>
+      <Modal visible={!!editing} transparent animationType={wide ? 'fade' : 'slide'} onRequestClose={() => setEditing(null)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={[styles.modalBg, wide && webDialog.backdrop]}>
+          <View style={[styles.modalCard, wide && webDialog.card, wide && webDialog.narrow]}>
             <ScrollView keyboardShouldPersistTaps="handled">
               <Text style={styles.modalTitle}>{isCreate ? 'Create Employer Account' : 'Edit Employer Details'}</Text>
               <Text style={styles.modalSub}>

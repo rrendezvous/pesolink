@@ -12,6 +12,7 @@ import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, FlatList } 
 import { Input } from './ui';
 import { Colors, Spacing, FontSize, Radius, StatusColors } from '../constants/theme';
 import { OCCUPATIONS, Occupation } from '../constants/occupations';
+import { TAP } from '../utils/webLayout';
 
 type Shown = Occupation & { via: string };
 // Typed search text goes into a RegExp: escape everything that is not a letter or digit.
@@ -109,7 +110,7 @@ export function OccupationPicker({
           />
           {explainUnlisted && !warning && !!current && !listed && !othersChosen && (
             <Text testID={testID ? `${testID}-unlisted` : undefined} style={styles.hint}>
-              Answers not in the occupation list are kept as Others. Tap a box to pick from the list if one fits.
+              {`Answers not in the occupation list are kept as Others. ${TAP} a box to pick from the list if one fits.`}
             </Text>
           )}
         </View>

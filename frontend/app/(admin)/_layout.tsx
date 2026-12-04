@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, TouchableOpacity } from 'react-native';
-import { Tabs, usePathname, useRouter } from 'expo-router';
+import { Platform, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { Redirect, Tabs, usePathname, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../src/context/AuthContext';
@@ -9,6 +9,8 @@ import { onNsrpCountChanged } from '../../src/utils/adminBadge';
 import { alertBadge, ALERT_BADGE_STYLE, useUnreadAlertCount } from '../../src/utils/alertBadge';
 import { SignOutModal } from '../../src/components/SignOutModal';
 import { Colors, FontSize } from '../../src/constants/theme';
+import { WebSidebar } from '../../src/components/WebSidebar';
+import { CONTENT_MAX, SIDEBAR_WIDTH, useWideWeb } from '../../src/utils/webLayout';
 
 function LogoutTabButton({ children, ...props }: any) {
   const router = useRouter();
@@ -44,9 +46,16 @@ export default function AdminLayout() {
   const bottomInset = insets.bottom || 0;
   // On the PESO Admin website the phone padding left no room for the tab labels (they were squeezed to 0 height).
   const isWeb = Platform.OS === 'web';
+  const { user, loading, logout } = useAuth();
+  const router = useRouter();
+  // PESO Admin website on a laptop: side menu and a centred content area (phones: the bottom tabs, unchanged).
+  const wide = useWideWeb();
+  const { width } = useWindowDimensions();
+  const sidePad = Math.max(24, Math.round((width - SIDEBAR_WIDTH - CONTENT_MAX) / 2));
   const tabBarBottomPadding = isWeb ? 8 : Math.max(8 + bottomInset, 16);
   const pathname = usePathname();
-  const unreadAlerts = useUnreadAlertCount(pathname);
+  // No alert count while signed out (nothing to ask the server for).
+  const unreadAlerts = useUnreadAlertCount(user ? pathname : null);
   const [pendingNsrp, setPendingNsrp] = useState(0);
   // Bumped by the NSRP screen after its list reloads, so the badge recounts without changing screens.
   const [badgeTick, setBadgeTick] = useState(0);
@@ -58,16 +67,41 @@ export default function AdminLayout() {
   // Badge on the NSRP tab: profiles waiting for PESO. Refreshed when the admin moves between screens and after the NSRP list reloads.
   useEffect(() => {
     // Skip once the admin has signed out and left the admin screens.
-    if (!pathname || pathname === '/') return undefined;
+    if (!pathname || pathname === '/' || !user) return undefined;
     let active = true;
     api.get('/admin/stats')
       .then((res) => { if (active) setPendingNsrp(Number(res.data?.pending_nsrp_reviews) || 0); })
       .catch(() => {});
     return () => { active = false; };
-  }, [pathname, badgeTick]);
+  }, [pathname, badgeTick, user]);
+
+  // PESO Admin website: each page's name in the browser tab.
+  useEffect(() => {
+    if (!isWeb || typeof document === 'undefined') return;
+    const titles: Record<string, string> = {
+      '/dashboard': 'Home', '/manage-job-seekers': 'NSRP Verification', '/monitor-apps': 'Referrals',
+      '/manage-employers': 'Employers', '/monitor-jobs': 'Job Posts', '/reports': 'Reports', '/notifications': 'Alerts',
+      '/enrol-job-seeker': 'Enrol Walk-in Job Seeker', '/encode-nsrp': 'Encode NSRP Form', '/employer-approvals': 'Employer Approvals',
+    };
+    const name = titles[pathname || ''];
+    document.title = name ? `${name} · PESO-Link MisOr` : 'PESO-Link MisOr';
+  }, [isWeb, pathname]);
+
+  // PESO Admin website: an admin page opened while signed out shows nothing and goes to the start page.
+  if (isWeb && !user) return loading ? null : <Redirect href="/" />;
 
   return (
     <Tabs
+      tabBar={wide ? (props) => (
+        <WebSidebar
+          state={props.state}
+          navigation={props.navigation}
+          email={user?.email}
+          pendingNsrp={pendingNsrp}
+          unreadAlerts={unreadAlerts}
+          onSignOut={async () => { await logout(); router.replace('/'); }}
+        />
+      ) : undefined}
       screenOptions={{
         headerShown: false,
         // Keep every tab screen below the phone's status bar; headers share this green.
@@ -91,6 +125,10 @@ export default function AdminLayout() {
         tabBarItemStyle: { paddingVertical: 2, marginHorizontal: 2 },
         tabBarLabelStyle: { fontSize: FontSize.xs, fontWeight: '700' },
         tabBarHideOnKeyboard: false,
+        ...(wide ? {
+          tabBarPosition: 'left' as const,
+          sceneStyle: { paddingHorizontal: sidePad, backgroundColor: Colors.lightBg },
+        } : {}),
       }}
     >
       {/* Five tabs, like the seeker and employer: daily tasks first, then Alerts and Exit.

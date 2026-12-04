@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { installWebAlert, WebAlertHost } from '../src/components/WebAlertHost';
 import { Colors } from '../src/constants/theme';
+import { useWideWeb } from '../src/utils/webLayout';
 
 // On the web, popups are drawn by the app (react-native-web's Alert.alert does nothing).
 installWebAlert();
@@ -30,12 +31,16 @@ function WebAdminOnly() {
       return;
     }
     if (first === '(seeker)' || first === '(employer)' || first === 'register') router.replace('/');
+    // An admin page opened while signed out (a bookmark, or a refresh after signing out): go to the start page.
+    else if (!user && first === '(admin)') router.replace('/');
   }, [first, user, loading, logout, router]);
 
   return null;
 }
 
 export default function RootLayout() {
+  // Laptop-size website: the page uses the whole window (side menu + content); narrower windows keep the column.
+  const wide = useWideWeb();
   const stack = (
     <Stack
       screenOptions={{
@@ -46,7 +51,8 @@ export default function RootLayout() {
       }}
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="login" options={{ title: 'Sign In' }} />
+      {/* The website's sign-in page has its own layout (no phone header bar). */}
+      <Stack.Screen name="login" options={{ title: 'Sign In', headerShown: !isWeb }} />
       <Stack.Screen name="register" options={{ title: 'Create Account' }} />
       <Stack.Screen name="(seeker)" options={{ headerShown: false }} />
       <Stack.Screen name="(employer)" options={{ headerShown: false }} />
@@ -60,8 +66,8 @@ export default function RootLayout() {
         <StatusBar style="light" />
         {isWeb ? (
           // Laptop screens: the app keeps a comfortable reading width, centred on the page.
-          <View style={styles.webPage}>
-            <View style={styles.webColumn}>{stack}</View>
+          <View style={[styles.webPage, wide && styles.webPageWide]}>
+            <View style={[styles.webColumn, wide && styles.webColumnWide]}>{stack}</View>
           </View>
         ) : stack}
         {isWeb && <WebAdminOnly />}
@@ -74,4 +80,6 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   webPage: { flex: 1, backgroundColor: Colors.primaryDark, alignItems: 'center' },
   webColumn: { flex: 1, width: '100%', maxWidth: 960, backgroundColor: Colors.lightBg },
+  webPageWide: { backgroundColor: Colors.lightBg },
+  webColumnWide: { maxWidth: '100%' as any },
 });

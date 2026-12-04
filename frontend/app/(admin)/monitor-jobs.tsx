@@ -10,6 +10,7 @@ import { api, getApiError } from '../../src/api/client';
 import { confirmAction } from '../../src/utils/confirm';
 import { jobState, JobState, JOB_STATE_LABELS } from '../../src/utils/jobs';
 import { Colors, Spacing, FontSize, Radius, StatusColors } from '../../src/constants/theme';
+import { webActions, useWideWeb, webHeader } from '../../src/utils/webLayout';
 
 const FILTERS: { key: '' | JobState; label: string }[] = [
   { key: '', label: 'All' },
@@ -19,6 +20,8 @@ const FILTERS: { key: '' | JobState; label: string }[] = [
 ];
 
 export default function MonitorJobs() {
+  // PESO Admin website on a laptop: light page header (phones: unchanged).
+  const wide = useWideWeb();
   const router = useRouter();
   const [jobs, setJobs] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -73,11 +76,12 @@ export default function MonitorJobs() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <BackLink testID="back-home" label="Home" onPress={() => router.navigate('/(admin)/dashboard')} />
-        <Text style={styles.kicker}>PESO-Link MisOr</Text>
-        <Text style={styles.headerTitle}>Job Posts</Text>
-        <Text style={styles.headerSub}>Monitor employer postings and soft-close when needed</Text>
+      <View style={[styles.header, wide && webHeader.header]}>
+        {/* On the wide website this page is in the side menu, so no back link. */}
+        {!wide && <BackLink testID="back-home" label="Home" onPress={() => router.navigate('/(admin)/dashboard')} />}
+        <Text style={[styles.kicker, wide && webHeader.hidden]}>PESO-Link MisOr</Text>
+        <Text style={[styles.headerTitle, wide && webHeader.title]}>Job Posts</Text>
+        <Text style={[styles.headerSub, wide && webHeader.sub]}>Monitor employer postings and soft-close when needed</Text>
       </View>
       <FlatList
         data={visible}
@@ -141,7 +145,7 @@ export default function MonitorJobs() {
                 </Text>
               )}
               {item.status !== 'closed' && (
-                <View style={{ marginTop: Spacing.md }}>
+                <View style={[{ marginTop: Spacing.md }, wide && webActions.single]}>
                   <Button
                     testID={`close-job-${item.id}`}
                     title="Close Job"

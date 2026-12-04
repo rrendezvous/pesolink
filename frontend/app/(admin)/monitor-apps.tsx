@@ -14,6 +14,7 @@ import { api, getApiError } from '../../src/api/client';
 import { REFERRAL_STATUS_LABELS, currentStatus, describeHistory } from '../../src/utils/referral';
 import { jobState, JOB_STATE_LABELS } from '../../src/utils/jobs';
 import { Colors, Spacing, FontSize, Radius, Shadow } from '../../src/constants/theme';
+import { TAP, useWideWeb, webDialog, webHeader } from '../../src/utils/webLayout';
 
 // Filtered by where the application stands now (employer status, or the referral record if not referred).
 const FILTERS = [
@@ -26,6 +27,8 @@ const FILTERS = [
 ];
 
 export default function MonitorApplications() {
+  // PESO Admin website on a laptop: light page header (phones: unchanged).
+  const wide = useWideWeb();
   const [apps, setApps] = useState<any[]>([]);
   const [jobs, setJobs] = useState<any[]>([]);
   const [view, setView] = useState<'jobs' | 'applicants'>('jobs');
@@ -103,10 +106,10 @@ export default function MonitorApplications() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.kicker}>PESO-Link MisOr</Text>
-        <Text style={styles.headerTitle}>PESO-Referred Applications</Text>
-        <Text style={styles.headerSub}>Monitor PESO-referred applications and employer status updates</Text>
+      <View style={[styles.header, wide && webHeader.header]}>
+        <Text style={[styles.kicker, wide && webHeader.hidden]}>PESO-Link MisOr</Text>
+        <Text style={[styles.headerTitle, wide && webHeader.title]}>PESO-Referred Applications</Text>
+        <Text style={[styles.headerSub, wide && webHeader.sub]}>Monitor PESO-referred applications and employer status updates</Text>
       </View>
 
       <View style={styles.filterCard}>
@@ -196,7 +199,7 @@ export default function MonitorApplications() {
                       </View>
                     ))}
                   </View>
-                  {total > 0 && <Text style={styles.cardHint}>Tap to see the {total} applicant{total === 1 ? '' : 's'}.</Text>}
+                  {total > 0 && <Text style={styles.cardHint}>{TAP} to see the {total} applicant{total === 1 ? '' : 's'}.</Text>}
                 </Card>
               </TouchableOpacity>
             );
@@ -226,7 +229,7 @@ export default function MonitorApplications() {
                     <Text style={styles.stageText}>{stage === 'PESO' ? 'Referral record' : 'With employer'}</Text>
                   </View>
                 </View>
-                <Text style={styles.cardHint}>Tap to view the application and NSRP profile.</Text>
+                <Text style={styles.cardHint}>{TAP} to view the application and NSRP profile.</Text>
               </Card>
             </TouchableOpacity>
           );
@@ -234,9 +237,9 @@ export default function MonitorApplications() {
       />
       )}
 
-      <Modal visible={!!detail} transparent animationType="slide" onRequestClose={() => closeDetail()}>
-        <View style={styles.modalBg}>
-          <View style={styles.modalCard}>
+      <Modal visible={!!detail} transparent animationType={wide ? 'fade' : 'slide'} onRequestClose={() => closeDetail()}>
+        <View style={[styles.modalBg, wide && webDialog.backdrop]}>
+          <View style={[styles.modalCard, wide && webDialog.card]}>
             {app && (
               <ScrollView keyboardShouldPersistTaps="handled">
                 <View style={styles.modalHeader}>

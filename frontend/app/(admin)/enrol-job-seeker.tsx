@@ -14,6 +14,7 @@ import { api, getApiError } from '../../src/api/client';
 import { maskMdy, mdyToIso, birthDateError } from '../../src/utils/dates';
 import { useWebLeaveWarning } from '../../src/utils/webLeaveWarning';
 import { Colors, Spacing, FontSize, Radius } from '../../src/constants/theme';
+import { tap, useWideWeb, webHeader } from '../../src/utils/webLayout';
 
 type Warn = Partial<Record<'first_name' | 'last_name' | 'dob' | 'email' | 'password' | 'password2', string>>;
 const caps = (t: string) => t.toUpperCase();
@@ -21,6 +22,8 @@ const caps = (t: string) => t.toUpperCase();
 const looksLikeEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
 export default function EnrolJobSeeker() {
+  // PESO Admin website on a laptop: light page header (phones: unchanged).
+  const wide = useWideWeb();
   const router = useRouter();
   const [firstName, setFirstName] = useState('');
   const [middleName, setMiddleName] = useState('');
@@ -108,11 +111,11 @@ export default function EnrolJobSeeker() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={styles.container}>
-        <View style={styles.header}>
+        <View style={[styles.header, wide && webHeader.header]}>
           <BackLink testID="enrol-back" label="NSRP" onPress={back} />
-          <Text style={styles.kicker}>PESO-Link MisOr</Text>
-          <Text style={styles.headerTitle}>Enrol Walk-in Job Seeker</Text>
-          <Text style={styles.headerSub}>For a job seeker at the PESO office. Step 1 of 2: the account. Step 2: the NSRP form.</Text>
+          <Text style={[styles.kicker, wide && webHeader.hidden]}>PESO-Link MisOr</Text>
+          <Text style={[styles.headerTitle, wide && webHeader.title]}>Enrol Walk-in Job Seeker</Text>
+          <Text style={[styles.headerSub, wide && webHeader.sub]}>For a job seeker at the PESO office. Step 1 of 2: the account. Step 2: the NSRP form.</Text>
         </View>
         <ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="enrol-screen">
           <Text style={styles.sectionTitle}>Job Seeker</Text>
@@ -137,7 +140,7 @@ export default function EnrolJobSeeker() {
           </Card>
 
           <Button testID="enrol-create" title="Create Account" onPress={() => create(false)} loading={saving} style={{ marginTop: Spacing.sm }} />
-          <Text style={styles.footNote}>Nothing is created until you tap Create Account.</Text>
+          <Text style={styles.footNote}>{`Nothing is created until you ${tap} Create Account.`}</Text>
         </ScrollView>
       </View>
     </KeyboardAvoidingView>

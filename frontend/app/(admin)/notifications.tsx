@@ -8,8 +8,11 @@ import { Card, EmptyState } from '../../src/components/ui';
 import { api, getApiError } from '../../src/api/client';
 import { alertCountChanged } from '../../src/utils/alertBadge';
 import { Colors, Spacing, FontSize, Radius } from '../../src/constants/theme';
+import { useWideWeb, webHeader } from '../../src/utils/webLayout';
 
 export default function AdminNotifications() {
+  // PESO Admin website on a laptop: light page header (phones: unchanged).
+  const wide = useWideWeb();
   const [notifs, setNotifs] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   // Only the latest 50 alerts are listed, so the unread count comes from the server (it counts all of them).
@@ -60,13 +63,13 @@ export default function AdminNotifications() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.kicker}>PESO-Link MisOr</Text>
-        <Text style={styles.headerTitle}>Notifications</Text>
-        <Text style={styles.headerSub}>{unread} unread update{unread === 1 ? '' : 's'}</Text>
+      <View style={[styles.header, wide && webHeader.header]}>
+        <Text style={[styles.kicker, wide && webHeader.hidden]}>PESO-Link MisOr</Text>
+        <Text style={[styles.headerTitle, wide && webHeader.title]}>Notifications</Text>
+        <Text style={[styles.headerSub, wide && webHeader.sub]}>{unread} unread update{unread === 1 ? '' : 's'}</Text>
         {unread > 0 && (
           <TouchableOpacity testID="mark-all-read" onPress={markAllRead} disabled={markingAll} activeOpacity={0.7}>
-            <Text style={styles.markAll}>{markingAll ? 'Marking...' : 'Mark all as read'}</Text>
+            <Text style={[styles.markAll, wide && webHeader.link]}>{markingAll ? 'Marking...' : 'Mark all as read'}</Text>
           </TouchableOpacity>
         )}
       </View>

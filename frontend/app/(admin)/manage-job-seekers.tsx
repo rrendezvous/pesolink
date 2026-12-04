@@ -17,6 +17,7 @@ import { confirmAction } from '../../src/utils/confirm';
 import { downloadNsrpPdf } from '../../src/utils/nsrpPdf';
 import { currentStatus, NSRP_STATUS_LABELS, NSRP_OPEN_STATUSES } from '../../src/utils/referral';
 import { Colors, Spacing, FontSize, Radius, Shadow, StatusColors } from '../../src/constants/theme';
+import { TAP, webActions, useWideWeb, webDialog, webHeader } from '../../src/utils/webLayout';
 
 const FILTERS = [
   { key: 'open', label: 'Needs Action' },
@@ -32,6 +33,8 @@ const PESO_PROGRAMS = ['SPES', 'GIP', 'TUPAD', 'JobStart'];
 const nameOf = (p: any) => [p?.first_name, p?.last_name].filter(Boolean).join(' ') || 'Job Seeker';
 
 export default function NsrpVerification() {
+  // PESO Admin website on a laptop: light page header (phones: unchanged).
+  const wide = useWideWeb();
   const router = useRouter();
   const [seekers, setSeekers] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -202,21 +205,34 @@ export default function NsrpVerification() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.kicker}>PESO-Link MisOr</Text>
-        <Text style={styles.headerTitle}>NSRP Verification</Text>
-        <Text style={styles.headerSub}>Verify each job seeker&apos;s NSRP profile once; changed profiles come back here</Text>
+      <View style={[styles.header, wide && webHeader.header, wide && webHeader.withAction]}>
+        <Text style={[styles.kicker, wide && webHeader.hidden]}>PESO-Link MisOr</Text>
+        <Text style={[styles.headerTitle, wide && webHeader.title]}>NSRP Verification</Text>
+        <Text style={[styles.headerSub, wide && webHeader.sub]}>Verify each job seeker&apos;s NSRP profile once; changed profiles come back here</Text>
+        {/* Wide website: the page's main action sits at the top right of the header. */}
+        {wide && (
+          <View style={webActions.header}>
+            <Button
+              testID="enrol-walk-in"
+              title="+ Enrol Walk-in Job Seeker"
+              variant="secondary"
+              onPress={() => router.push('/(admin)/enrol-job-seeker')}
+            />
+          </View>
+        )}
       </View>
 
       <View style={styles.filterCard}>
         {/* Walk-in job seekers at the PESO office: PESO creates the account and encodes the paper NSRP Form 1. */}
-        <Button
-          testID="enrol-walk-in"
-          title="+ Enrol Walk-in Job Seeker"
-          variant="secondary"
-          onPress={() => router.push('/(admin)/enrol-job-seeker')}
-          style={{ marginBottom: Spacing.sm }}
-        />
+        {!wide && (
+          <Button
+            testID="enrol-walk-in"
+            title="+ Enrol Walk-in Job Seeker"
+            variant="secondary"
+            onPress={() => router.push('/(admin)/enrol-job-seeker')}
+            style={{ marginBottom: Spacing.sm }}
+          />
+        )}
         <Input testID="seeker-search" value={search} onChangeText={setSearch} placeholder="Search name, email, or city" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           {FILTERS.map((f) => (
@@ -259,10 +275,10 @@ export default function NsrpVerification() {
                   <Row left="Account" right={String(item.account_status).toUpperCase()} />
                 </View>
                 <Text style={styles.cardHint}>
-                  {needsAction ? 'Tap to check the NSRP profile and decide.' : 'Tap to view the NSRP profile.'}
+                  {needsAction ? `${TAP} to check the NSRP profile and decide.` : `${TAP} to view the NSRP profile.`}
                 </Text>
               </TouchableOpacity>
-              <View style={{ marginTop: Spacing.sm }}>
+              <View style={[{ marginTop: Spacing.sm }, wide && webActions.single]}>
                 <Button
                   testID={`toggle-${item.id}`}
                   title={isActive ? 'Deactivate Account' : 'Reactivate Account'}
@@ -276,9 +292,9 @@ export default function NsrpVerification() {
         }}
       />
 
-      <Modal visible={!!detail} transparent animationType="slide" onRequestClose={() => closeDetail()}>
-        <View style={styles.modalBg}>
-          <View style={styles.modalCard}>
+      <Modal visible={!!detail} transparent animationType={wide ? 'fade' : 'slide'} onRequestClose={() => closeDetail()}>
+        <View style={[styles.modalBg, wide && webDialog.backdrop]}>
+          <View style={[styles.modalCard, wide && webDialog.card]}>
             {profile && (
               <ScrollView keyboardShouldPersistTaps="handled">
                 <View style={styles.modalHeader}>
