@@ -8,7 +8,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { Card, Button, BackLink, Input } from '../../src/components/ui';
 import { api, getApiError } from '../../src/api/client';
 import { maskMdy, mdyToIso, birthDateError } from '../../src/utils/dates';
@@ -131,10 +130,7 @@ export default function EnrolJobSeeker() {
 
           <Text style={styles.sectionTitle}>Password</Text>
           <Card style={styles.card}>
-            <View style={styles.handOver} testID="enrol-handover">
-              <Ionicons name="phone-portrait-outline" size={20} color={Colors.primaryDark} />
-              <Text style={styles.handOverText}>Hand the device to the job seeker so they type their own password. PESO does not choose or keep it.</Text>
-            </View>
+            <Text style={styles.handOverText} testID="enrol-handover">Typed by the job seeker. PESO does not choose or keep it.</Text>
             <Input testID="enrol-password" label="Password *" value={password} onChangeText={(t) => { setPassword(t); clear('password'); }} secureTextEntry autoCapitalize="none" placeholder="At least 6 characters" warning={warn.password} warningPrefix="" />
             <Input testID="enrol-password2" label="Type the password again *" value={password2} onChangeText={(t) => { setPassword2(t); clear('password2'); }} secureTextEntry autoCapitalize="none" warning={warn.password2} warningPrefix="" />
           </Card>
@@ -160,10 +156,6 @@ const styles = StyleSheet.create({
   },
   card: { borderRadius: Radius.lg },
   hint: { fontSize: FontSize.xs, color: Colors.gray, lineHeight: 17, marginTop: -4 },
-  handOver: {
-    flexDirection: 'row', gap: Spacing.sm, alignItems: 'flex-start', backgroundColor: Colors.cardHighlight,
-    borderRadius: Radius.md, padding: Spacing.sm, marginBottom: Spacing.md,
-  },
-  handOverText: { flex: 1, fontSize: FontSize.sm, color: Colors.primaryDark, fontWeight: '700', lineHeight: 20 },
+  handOverText: { fontSize: FontSize.xs, color: Colors.gray, lineHeight: 17, marginBottom: Spacing.sm },
   footNote: { fontSize: FontSize.xs, color: Colors.gray, textAlign: 'center', marginTop: Spacing.sm },
 });

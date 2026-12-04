@@ -162,7 +162,6 @@ async function buildSprsReport(queryable, period) {
       active_job_posts: num(activeJobs.total),
     },
     notes: [
-      'Temporary format, to be adjusted after PESO Misamis Oriental confirms its report format.',
       'Placed and referred in the same period may be different people (someone referred last month can be placed this month), so the placement rate can be above 100%.',
       'Other SPRS programs (SPES, GIP, JobStart, LMI, Job Fairs, PEAs, Career Guidance, DILEEP, TUPAD) are handled by PESO outside PESO-Link.',
       'Active employers and active job posts are counted as of the day this report was made.',

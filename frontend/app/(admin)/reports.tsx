@@ -185,8 +185,7 @@ export default function Reports() {
           <View style={loading ? styles.stale : undefined}>
             <Text style={styles.periodText} testID="report-period">{report.period.label}</Text>
             <Text style={styles.formatNote}>
-              Temporary format based on DOLE&apos;s PESO Statistical Performance Reporting System (SPRS). It will be adjusted after
-              PESO Misamis Oriental confirms its report format.
+              Based on DOLE&apos;s PESO Statistical Performance Reporting System (SPRS).
             </Text>
 
             <Text style={styles.sectionTitle}>Public Employment Services through PESO</Text>

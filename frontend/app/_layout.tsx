@@ -57,6 +57,7 @@ export default function RootLayout() {
       <Stack.Screen name="(seeker)" options={{ headerShown: false }} />
       <Stack.Screen name="(employer)" options={{ headerShown: false }} />
       <Stack.Screen name="(admin)" options={{ headerShown: false }} />
+      <Stack.Screen name="+not-found" options={{ headerShown: false, title: 'Page not found' }} />
     </Stack>
   );
 
