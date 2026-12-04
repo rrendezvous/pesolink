@@ -138,6 +138,8 @@ async function closeJobRecords(conn, jobId, closedBy, jobTitle, closedByLabel) {
 // One place that loads a job's required skills and a job seeker's saved skills and compares them,
 // so the seeker, employer, and admin views (and the apply check) always agree.
 // Skills are matched by skill only; proficiency levels are not part of the paper's comparison.
+const { seekerSkillsForMatching } = require('./section8Skills');
+
 async function getSkillComparison(queryable, jobPostId, jobSeekerId) {
   const [requiredSkills] = await queryable.query(
     `SELECT s.id, s.skill_name, s.category
@@ -145,12 +147,8 @@ async function getSkillComparison(queryable, jobPostId, jobSeekerId) {
      WHERE jrs.job_post_id = ? ORDER BY s.skill_name`,
     [jobPostId]
   );
-  const [seekerSkills] = await queryable.query(
-    `SELECT s.id, s.skill_name, s.category
-     FROM job_seeker_skills jss JOIN skills s ON s.id = jss.skill_id
-     WHERE jss.job_seeker_id = ? ORDER BY s.skill_name`,
-    [jobSeekerId]
-  );
+  // Skills picked from the skills list + skills from ticked NSRP Section VIII boxes (services/section8Skills.js).
+  const seekerSkills = (await seekerSkillsForMatching(queryable, [jobSeekerId])).get(jobSeekerId) || [];
   return { ...buildSkillComparison(requiredSkills, seekerSkills), seeker_skill_count: seekerSkills.length };
 }
 

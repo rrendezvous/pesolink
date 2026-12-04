@@ -305,6 +305,10 @@ const PAGE1_CHECKBOX_GROUPS = [
   },
   {
     field: 'work_location',
+    // NSRP Form 1 allows Local and/or Overseas, so both ticks are read (as "local, overseas").
+    // Same tick threshold as the single-choice boxes on the fallback path.
+    multi: true,
+    threshold: 0.045,
     values: [
       { value: 'local', x: 0.326, y: 0.669 },
       { value: 'overseas', x: 0.599, y: 0.669 },
@@ -2282,7 +2286,10 @@ function parseNsrpTextAsRead(rawText, ocrRegions = {}) {
   const lookingDuration = notNa(fixDurationDigits(spaceNumberUnit(cleanFreeText(rv('looking_duration', ['How long'])))));
   const availableWhen = notNa(fixDurationDigits(cleanFreeText(rv('available_when', ['If no', 'when']))));
   const householdId = notNa(validateIdNumber(rv('household_id', ['Household', 'ID', 'No.'])) || '');
-  const workLocation = checkboxes.work_location || '';
+  // Local and/or Overseas, in the form's order (the app saves both as "local, overseas").
+  const workLocation = Array.isArray(checkboxes.work_location)
+    ? ['local', 'overseas'].filter((v) => checkboxes.work_location.includes(v)).join(', ')
+    : (checkboxes.work_location || '');
 
   const occList = [
     matchFormWords(cleanOccupation(rv('preferred_occupation_1')), 'preferred_occupation_1', nameFixes, ocrRegions.__confidence),
@@ -2519,7 +2526,14 @@ function reviewFlags(parsed, regions = {}) {
     if (!list || !list.length) continue;
     const [best, second] = list;
     const multi = required === undefined;
-    if (multi) {
+    if (group === 'work_location') {
+      // Local and/or Overseas: both ticks are read; ask the job seeker to confirm both (a stray mark could look like a tick).
+      if (second && second.density >= ALIGNED_TICK_MIN) {
+        flags.push({ key, label, reason: 'Both Local and Overseas look ticked. Check that both are meant.' });
+      } else if (best.density >= ALIGNED_TICK_MIN * 0.5 && best.density < ALIGNED_TICK_MIN * 1.5) {
+        flags.push({ key, label, reason: 'The tick mark is faint or unclear.' });
+      }
+    } else if (multi) {
       if (list.some((d) => d.density >= ALIGNED_TICK_MIN * 0.5 && d.density < ALIGNED_TICK_MIN * 1.5)) {
         flags.push({ key, label, reason: 'A tick mark is faint or unclear.' });
       }

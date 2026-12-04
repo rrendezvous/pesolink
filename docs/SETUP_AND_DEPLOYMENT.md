@@ -298,6 +298,61 @@ sudo certbot --nginx -d YOUR_DOMAIN
 
 The certificate renews by itself. Check from any browser: `https://YOUR_DOMAIN/api/health` should show `{"status":"ok", ...}`.
 
+### 2.8.1 PESO Admin website (optional)
+
+The PESO Admin can also use the system from a laptop browser at `https://YOUR_DOMAIN/`. It is the same app built
+as a website: same backend, same database, same PESO Admin accounts. Only PESO Admin can sign in there; job seekers
+and employers are told to use the mobile app.
+
+Build it on your computer (in `frontend`), with the server's address, then copy the folder to the server:
+
+```bash
+EXPO_PUBLIC_BACKEND_URL=https://YOUR_DOMAIN npx expo export --platform web --clear --output-dir web-dist
+scp -r web-dist/* USER@SERVER:/tmp/pesolink-web/
+```
+
+`--clear` matters: without it the build may keep an older server address from an earlier build.
+
+On the server:
+
+```bash
+sudo mkdir -p /opt/pesolink/web && sudo rm -rf /opt/pesolink/web/*
+sudo cp -r /tmp/pesolink-web/* /opt/pesolink/web/
+sudo nano /etc/nginx/sites-available/pesolink
+```
+
+Change the single `location / { ... }` block from 2.8 into these two blocks (everything else stays):
+
+```nginx
+    # the API, used by the mobile app and the website (same settings as before)
+    location /api/ {
+        proxy_pass http://127.0.0.1:8001;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 240s;
+        proxy_send_timeout 240s;
+    }
+    # the PESO Admin website; any page address opens the website (needed when a page is refreshed)
+    location / {
+        root /opt/pesolink/web;
+        try_files $uri $uri/ /index.html;
+    }
+```
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Check: `https://YOUR_DOMAIN/api/health` still shows `{"status":"ok", ...}` (the mobile app is unaffected), and
+`https://YOUR_DOMAIN/` shows the PESO Admin sign-in page. To update the website later, build again and replace the
+files in `/opt/pesolink/web`.
+
+The website keeps the sign-in in the browser's storage on that computer; it loads no outside scripts. Use HTTPS
+only, sign out on shared computers, and change `JWT_SECRET` before real use (see "Before real use").
+
 ### 2.9 Automatic backups
 
 Create `/opt/pesolink/backup.sh`:

@@ -5,10 +5,9 @@ const express = require('express');
 const db = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { validateReferralReadiness, refreshProfileCompleted } = require('../services/nsrpProfileValidation');
-const {
-  NSRP_STATUS_LABELS, notifyAdminsOfSubmission, lockJobSeeker, fingerprintsBeforeEdit,
-} = require('../services/nsrpReview');
-const { normalizeNsrpProfile, toBlockLetters, dateOfBirthError } = require('../services/nsrpForm');
+const { NSRP_STATUS_LABELS, notifyAdminsOfSubmission, lockJobSeeker } = require('../services/nsrpReview');
+// Profile and skills saving is shared with PESO Admin's encoding of a walk-in job seeker's form.
+const { readProfileBody, saveProfileFields, replaceSkills, savedSkills } = require('../services/nsrpSave');
 
 const router = express.Router();
 
@@ -54,25 +53,7 @@ router.get('/profile', async (req, res) => {
 // POST /api/job-seeker/profile - create/update NSRP profile
 router.post('/profile', async (req, res) => {
   // Fill summary fields (address, education level, background text, ...) from the NSRP form rows.
-  const {
-    first_name,
-    middle_name,
-    last_name,
-    date_of_birth,
-    gender,
-    civil_status,
-    contact_number,
-    address,
-    city,
-    province,
-    education_level,
-    course,
-    years_of_experience,
-    employment_status,
-    preferred_occupation,
-    nsrp_full_data,
-  } = normalizeNsrpProfile(toBlockLetters(req.body));
-  const dobError = dateOfBirthError(date_of_birth);
+  const { fields, error: dobError } = readProfileBody(req.body);
   if (dobError) return res.status(400).json({ error: dobError });
 
   const conn = await db.getConnection();
@@ -81,39 +62,8 @@ router.post('/profile', async (req, res) => {
     if (!jsId) return res.status(404).json({ error: 'Profile not found' });
 
     await conn.beginTransaction();
-    await lockJobSeeker(conn, jsId);
-    const before = await fingerprintsBeforeEdit(conn, jsId);
-    await conn.query(
-      `UPDATE job_seekers SET
-         first_name=?, middle_name=?, last_name=?, date_of_birth=?, gender=?,
-         civil_status=?, contact_number=?, address=?, city=?, province=?,
-         education_level=?, course=?, years_of_experience=?, employment_status=?,
-         preferred_occupation=?, nsrp_full_data=?
-       WHERE id=?`,
-      [
-        first_name || null,
-        middle_name || null,
-        last_name || null,
-        date_of_birth || null,
-        gender || null,
-        civil_status || null,
-        contact_number || null,
-        address || null,
-        city || null,
-        province || null,
-        education_level || null,
-        course || null,
-        years_of_experience || 0,
-        employment_status || null,
-        preferred_occupation || null,
-        nsrp_full_data ? JSON.stringify(nsrp_full_data) : null,
-        jsId,
-      ]
-    );
-
-    // "Profile complete" means all required NSRP fields are filled - the gate for submitting the NSRP to PESO.
     // A change to a PESO-verified profile sends it back to PESO for re-checking.
-    const referralRequirements = await refreshProfileCompleted(conn, jsId, before);
+    const referralRequirements = await saveProfileFields(conn, jsId, fields);
     await conn.commit();
 
     const [updated] = await db.query('SELECT * FROM job_seekers WHERE id = ?', [jsId]);
@@ -196,30 +146,10 @@ router.post('/skills', async (req, res) => {
     if (!jsId) return res.status(404).json({ error: 'Profile not found' });
     await conn.beginTransaction();
 
-    await lockJobSeeker(conn, jsId);
-    // Replace existing
-    await conn.query('DELETE FROM job_seeker_skills WHERE job_seeker_id = ?', [jsId]);
-    for (const s of skills) {
-      if (!s.skill_id) continue;
-      await conn.query(
-        `INSERT INTO job_seeker_skills (job_seeker_id, skill_id, proficiency_level)
-         VALUES (?, ?, ?)
-         ON DUPLICATE KEY UPDATE proficiency_level = VALUES(proficiency_level)`,
-        [jsId, s.skill_id, s.proficiency_level || 'beginner']
-      );
-    }
-    // Skills are one of the NSRP review requirements, so completeness can change here too.
-    const requirements = await refreshProfileCompleted(conn, jsId);
+    const requirements = await replaceSkills(conn, jsId, skills);
     await conn.commit();
 
-    const [savedSkills] = await db.query(
-      `SELECT s.id, s.skill_name, s.category, jss.proficiency_level
-       FROM job_seeker_skills jss
-       JOIN skills s ON s.id = jss.skill_id
-       WHERE jss.job_seeker_id = ?`,
-      [jsId]
-    );
-    res.json({ message: 'Skills updated', skills: savedSkills, nsrp_status_changed_to: requirements.nsrp_status_changed_to });
+    res.json({ message: 'Skills updated', skills: await savedSkills(db, jsId), nsrp_status_changed_to: requirements.nsrp_status_changed_to });
   } catch (err) {
     await conn.rollback();
     console.error('[Skills POST]', err);

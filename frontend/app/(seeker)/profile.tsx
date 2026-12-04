@@ -7,94 +7,24 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect, useNavigation } from 'expo-router';
-import { Button, Input, Card, Chip, StatusBadge } from '../../src/components/ui';
-import { NsrpForm } from '../../src/components/NsrpForm';
+import { Button, Input, Card, StatusBadge } from '../../src/components/ui';
+import { NsrpForm, educationOrderProblems } from '../../src/components/NsrpForm';
+import { SkillPicker } from '../../src/components/SkillPicker';
+import { NSRP_SKILL_CATEGORY, section8SkillIds } from '../../src/utils/skills';
 import { api, getApiError } from '../../src/api/client';
 import { nsrpStatusMessage, sentBackMessage } from '../../src/utils/referral';
 import { birthDateError } from '../../src/utils/dates';
 import { Colors, Spacing, FontSize, Radius, StatusColors } from '../../src/constants/theme';
-import { orderSkillCategories } from '../../src/utils/skills';
 import { setUnsavedChangesGuard, confirmLeave, hasUnsavedChanges } from '../../src/utils/unsavedChanges';
+import { downloadNsrpPdf } from '../../src/utils/nsrpPdf';
+import { useAuth } from '../../src/context/AuthContext';
+import { saveDraft, loadDraft, clearDraft, draftTime, ProfileDraft } from '../../src/utils/profileDraft';
+// Required items, form loading and the save body are shared with PESO Admin's "Encode NSRP form" screen.
+import {
+  profileSnapshot, defaultNsrpFullData, getMissingRequiredItems, REQUIRED_MESSAGE, REQUIRED_ITEM_COUNT, formFromProfile, profileSaveBody,
+} from '../../src/utils/nsrpProfile';
 
 
-// Everything Save Profile stores (profile fields, NSRP form data, selected skills), as one comparable value.
-const profileSnapshot = (form: any, fullData: any, skills: Set<number>) =>
-  JSON.stringify([form, fullData, Array.from(skills).sort((a, b) => a - b)]);
-
-const defaultNsrpFullData = {
-  suffix: '',
-  place_of_birth: '',
-  religion: '',
-  height: '',
-  weight: '',
-  tin: '',
-  gsis_sss_no: '',
-  pagibig_no: '',
-  philhealth_no: '',
-  email_address: '',
-  landline_number: '',
-  cell_phone_number: '',
-  house_street: '',
-  village: '',
-  barangay: '',
-  disability: '',
-  disability_other: '',
-  employment_type: '',
-  looking_for_work: '',
-  looking_duration: '',
-  willing_to_work_immediately: '',
-  available_when: '',
-  four_ps_beneficiary: '',
-  household_id: '',
-  language_dialect: '',
-  language_proficiency: '',
-  other_skills: '',
-  other_skills_acquired: '',
-  trainings: '',
-  eligibility_license: '',
-  work_experience: '',
-  elementary_background: '',
-  secondary_background: '',
-  tertiary_background: '',
-  graduate_studies_background: '',
-  preferred_occupations: '',
-  preferred_work_location: '',
-  preferred_local_locations: '',
-  preferred_overseas_locations: '',
-  expected_salary: '',
-  availability: '',
-  passport_number: '',
-  passport_expiry: '',
-};
-
-const hasText = (value: any) => String(value ?? '').trim().length > 0;
-const hasAny = (...values: any[]) => values.some(hasText);
-const anyRowFilled = (rows: any[]) => rows.some((r) => r && Object.values(r).some(hasText));
-
-function getMissingReferralFields(form: any, full: Record<string, any>, selectedSkills: Set<number>) {
-  const checks = [
-    { label: 'First name', ok: hasText(form.first_name) },
-    { label: 'Last name', ok: hasText(form.last_name) },
-    { label: 'Date of birth', ok: hasText(form.date_of_birth) },
-    { label: 'Place of birth', ok: hasText(full.place_of_birth) },
-    { label: 'Sex', ok: hasText(form.gender) },
-    { label: 'Civil status', ok: hasText(form.civil_status) },
-    { label: 'Contact number or cellphone number', ok: hasAny(form.contact_number, full.cell_phone_number, full.landline_number) },
-    { label: 'Present address or house/street/barangay', ok: hasAny(form.address, full.house_street) && hasAny(form.address, full.barangay) },
-    { label: 'City/Municipality', ok: hasText(form.city) },
-    { label: 'Province', ok: hasText(form.province) },
-    { label: 'Employment status', ok: hasText(form.employment_status) },
-    { label: 'Employment type', ok: hasText(full.employment_type) },
-    { label: 'Actively looking for work', ok: hasText(full.looking_for_work) },
-    { label: 'Willing to work immediately', ok: hasText(full.willing_to_work_immediately) },
-    { label: '4Ps beneficiary answer', ok: hasText(full.four_ps_beneficiary) },
-    { label: 'Educational background', ok: hasAny(form.education_level, form.course, full.elementary_background, full.secondary_background, full.tertiary_background, full.graduate_studies_background) || anyRowFilled(Object.values(full.education || {})) },
-    { label: 'Preferred occupation', ok: hasAny(form.preferred_occupation, full.preferred_occupations, ...(full.preferred_occupation_list || [])) },
-    { label: 'Preferred work location', ok: hasAny(full.preferred_work_location, full.preferred_local_locations, full.preferred_overseas_locations, ...(full.local_location_list || []), ...(full.overseas_location_list || [])) },
-    { label: 'At least one skill, training, or work experience', ok: selectedSkills.size > 0 || hasAny(full.other_skills_acquired, full.trainings, full.eligibility_license, full.work_experience) || anyRowFilled([...(full.training_rows || []), ...(full.work_rows || []), ...(full.eligibility_rows || []), ...(full.license_rows || [])]) },
-  ];
-  return checks.filter((check) => !check.ok).map((check) => check.label);
-}
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -115,6 +45,30 @@ export default function ProfileScreen() {
   const [savedFilled, setSavedFilled] = useState<number | null>(null);
   const [nsrp, setNsrp] = useState<{ status: string; notes?: string | null }>({ status: 'not_submitted' });
   const [submitting, setSubmitting] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  // After a Save/Submit try with blanks, the form marks each required item that is still blank.
+  const [showRequired, setShowRequired] = useState(false);
+  // Draft of unsaved typing on this phone (src/utils/profileDraft.ts). While the "Restore?" question is
+  // open (or the profile is loading), no draft is written, so the old draft is not replaced before the
+  // job seeker answers.
+  const { user } = useAuth();
+  const userIdRef = useRef<number | null>(user?.id ?? null);
+  // Declared before the focus effect that loads the profile, so the id is set before a load reads it.
+  useEffect(() => { userIdRef.current = user?.id ?? null; }, [user]);
+  const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null);
+  const draftCheckPending = useRef(true);
+
+  // The PDF is made from the SAVED profile, so unsaved edits would be missing from it.
+  const handleDownloadPdf = async () => {
+    if (hasUnsavedChanges()) {
+      Alert.alert('Save first', 'The NSRP form PDF uses your saved profile. Tap Save Profile first so your latest changes are included.');
+      return;
+    }
+    setDownloadingPdf(true);
+    const error = await downloadNsrpPdf('/nsrp-pdf/link');
+    setDownloadingPdf(false);
+    if (error) Alert.alert('Could not download', error);
+  };
   const [certified, setCertified] = useState(false);
   // Set when the profile could not be loaded: the form is hidden so a blank or outdated form is never saved
   // over the saved profile (saving replaces every field and the skills list).
@@ -131,8 +85,50 @@ export default function ProfileScreen() {
   const loadToken = useRef(0);
   // What was last loaded or saved; null while loading or after the user chose to discard their edits.
   const savedSnapshot = useRef<string | null>(null);
+  // After the saved profile loads: offer the account's draft from this phone, if it differs from what is saved.
+  const offerDraft = useCallback(async (saved: string, active: () => boolean) => {
+    const uid = userIdRef.current;
+    const d: ProfileDraft | null = uid ? await loadDraft(uid) : null;
+    if (!active()) return;
+    if (!d || !uid) { draftCheckPending.current = false; return; }
+    if (profileSnapshot(d.form, d.nsrpFullData, new Set(d.skills)) === saved) {
+      await clearDraft(uid);
+      draftCheckPending.current = false;
+      return;
+    }
+    // The profile was saved after these answers were typed (e.g. a scanned form was confirmed, or a save on
+    // another phone): restoring would put the older answers back, so say so.
+    const changedSince = d.base !== saved;
+    Alert.alert(
+      changedSince ? 'Older Unsaved Answers' : 'Unsaved Answers',
+      changedSince
+        ? `You have unsaved answers on this phone from ${draftTime(d.savedAt)}, but your profile was updated after that (for example, a scanned form was saved, or PESO encoded it at the office). Restoring puts the older answers back in the form.`
+        : `You have unsaved answers on this phone from ${draftTime(d.savedAt)}. Restore them to keep going?`,
+      [
+        {
+          text: 'Discard',
+          style: 'destructive',
+          onPress: () => { clearDraft(uid); setDraftSavedAt(null); draftCheckPending.current = false; },
+        },
+        {
+          text: changedSince ? 'Restore Anyway' : 'Restore',
+          onPress: () => {
+            if (!active()) return;
+            setForm(d.form);
+            setNsrpFullData(d.nsrpFullData as any);
+            setSelectedSkills(new Set(d.skills));
+            setDraftSavedAt(d.savedAt);
+            draftCheckPending.current = false;
+          },
+        },
+      ],
+      { cancelable: false },
+    );
+  }, []);
+
   const loadProfile = useCallback(() => {
     savedSnapshot.current = null;
+    draftCheckPending.current = true;
     const token = ++loadToken.current;
     const active = () => token === loadToken.current;
     setLoadError('');
@@ -146,25 +142,7 @@ export default function ProfileScreen() {
         if (!active()) return;
         const prof = p.data.profile;
         setSavedFilled(p.data.referral_requirements?.filled_count ?? null);
-        const parsedFullData = parseFullData(prof.nsrp_full_data);
-        const loadedForm = {
-          first_name: prof.first_name || '',
-          middle_name: prof.middle_name || '',
-          last_name: prof.last_name || '',
-          date_of_birth: prof.date_of_birth ? new Date(prof.date_of_birth).toISOString().split('T')[0] : '',
-          gender: prof.gender || '',
-          civil_status: prof.civil_status || '',
-          contact_number: prof.contact_number || '',
-          address: prof.address || '',
-          city: prof.city || '',
-          province: prof.province || 'MISAMIS ORIENTAL',
-          education_level: prof.education_level || '',
-          course: prof.course || '',
-          years_of_experience: String(prof.years_of_experience ?? 0),
-          employment_status: prof.employment_status || '',
-          preferred_occupation: prof.preferred_occupation || '',
-        };
-        const loadedFullData = normalizeYesNo({ ...defaultNsrpFullData, ...parsedFullData });
+        const { form: loadedForm, fullData: loadedFullData } = formFromProfile(prof);
         const loadedSkills = new Set<number>((p.data.skills || []).map((sk: any) => sk.id));
         setForm(loadedForm);
         setNsrpFullData(loadedFullData);
@@ -172,13 +150,14 @@ export default function ProfileScreen() {
         setSelectedSkills(loadedSkills);
         savedSnapshot.current = profileSnapshot(loadedForm, loadedFullData, loadedSkills);
         setNsrp({ status: prof.nsrp_status || 'not_submitted', notes: prof.nsrp_review_notes });
+        offerDraft(savedSnapshot.current, active);
       } catch (err) {
         if (active()) setLoadError(getApiError(err));
       } finally {
         if (active()) setLoading(false);
       }
     })();
-  }, []);
+  }, [offerDraft]);
 
   useFocusEffect(useCallback(() => {
     loadProfile();
@@ -196,7 +175,23 @@ export default function ProfileScreen() {
         && profileSnapshot(latest.current.form, latest.current.nsrpFullData, latest.current.selectedSkills) !== savedSnapshot.current,
       // Discarding also reloads the saved profile, so the edits are gone even if the user stays
       // (e.g. cancels the sign-out box). When leaving, this reply is ignored and the profile reloads on return.
-      discard: () => { savedSnapshot.current = null; loadProfile(); },
+      discard: () => {
+        if (userIdRef.current) clearDraft(userIdRef.current);
+        setDraftSavedAt(null);
+        savedSnapshot.current = null;
+        loadProfile();
+      },
+      // Keep for Later: write the draft now (no waiting for the automatic draft), then leave. On return, the
+      // profile reloads and offers the draft back.
+      keepDraft: () => {
+        const uid = userIdRef.current;
+        const base = savedSnapshot.current;
+        if (!uid || base === null) return;
+        const at = Date.now();
+        const { form: f, nsrpFullData: n, selectedSkills: k } = latest.current;
+        saveDraft(uid, { savedAt: at, base, form: f, nsrpFullData: n, skills: Array.from(k) });
+        setDraftSavedAt(at);
+      },
     });
     // Nothing unsaved: Back works as usual. Unsaved: show the warning instead.
     const onBack = () => {
@@ -214,6 +209,25 @@ export default function ProfileScreen() {
     };
   }, [navigation, router, loadProfile]));
 
+  // Automatic draft: about 1 s after typing stops, unsaved answers are kept on this phone for this account;
+  // with nothing unsaved, the draft is removed.
+  useEffect(() => {
+    const uid = userIdRef.current;
+    if (loading || loadError || !uid || savedSnapshot.current === null || draftCheckPending.current) return undefined;
+    const t = setTimeout(() => {
+      if (savedSnapshot.current === null || draftCheckPending.current) return;
+      if (profileSnapshot(form, nsrpFullData, selectedSkills) === savedSnapshot.current) {
+        clearDraft(uid);
+        setDraftSavedAt(null);
+      } else {
+        const at = Date.now();
+        saveDraft(uid, { savedAt: at, base: savedSnapshot.current, form, nsrpFullData, skills: Array.from(selectedSkills) });
+        setDraftSavedAt(at);
+      }
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [form, nsrpFullData, selectedSkills, loading, loadError]);
+
   const setField = (k: string, v: any) => setForm((f: any) => ({ ...f, [k]: v }));
 
   const toggleSkill = (id: number) => {
@@ -228,16 +242,15 @@ export default function ProfileScreen() {
   // (a changed PESO-verified profile goes back to PESO for re-checking).
   const saveProfileDraft = async (): Promise<string | null> => {
     const sent = profileSnapshot(form, nsrpFullData, selectedSkills);
-    const res = await api.post('/job-seeker/profile', {
-        ...form,
-        years_of_experience: parseInt(form.years_of_experience, 10) || 0,
-        nsrp_full_data: nsrpFullData,
-      });
+    const res = await api.post('/job-seeker/profile', profileSaveBody(form, nsrpFullData));
     const skillsRes = await api.post('/job-seeker/skills', {
       skills: Array.from(selectedSkills).map((id) => ({ skill_id: id, proficiency_level: 'intermediate' })),
     });
-    // Saved: these values no longer count as unsaved (edits made while saving still do).
+    // Saved: these values no longer count as unsaved (edits made while saving still do), and the draft on
+    // this phone is no longer needed (edits made while saving are drafted again by the automatic draft).
     savedSnapshot.current = sent;
+    if (userIdRef.current) clearDraft(userIdRef.current);
+    setDraftSavedAt(null);
     const changedTo = res.data.nsrp_status_changed_to || skillsRes.data.nsrp_status_changed_to || null;
     if (changedTo) setNsrp({ status: changedTo, notes: null });
     const fresh = await api.get('/job-seeker/profile');
@@ -245,6 +258,21 @@ export default function ProfileScreen() {
     return changedTo;
   };
 
+
+  // Panel revision (Dec 2026): Save and Submit both stop while a required item is blank or the education
+  // levels are out of order. The server still checks the same 19 items before a submission.
+  const blockedByRequired = () => {
+    const missing = getMissingRequiredItems(form, nsrpFullData, selectedSkills).map((m) => m.label);
+    const order = educationOrderProblems(nsrpFullData);
+    if (!missing.length && !order.length) return false;
+    setShowRequired(true);
+    const lines = [...missing.map((m) => `- ${m}`), ...order.map((o) => `- ${o}`)];
+    Alert.alert(
+      'Complete the required items',
+      `Fill in these first (marked in the form):\n\n${lines.slice(0, 10).join('\n')}${lines.length > 10 ? `\n- ${lines.length - 10} more` : ''}`,
+    );
+    return true;
+  };
 
   const handleSubmitToPeso = async () => {
     // Only after a successful load, and one save at a time: Save and Submit both replace the saved profile and skills.
@@ -258,6 +286,7 @@ export default function ProfileScreen() {
       Alert.alert('Check Date of Birth', dobProblem);
       return;
     }
+    if (blockedByRequired()) return;
     setSubmitting(true);
     try {
       await saveProfileDraft();
@@ -290,6 +319,7 @@ export default function ProfileScreen() {
       Alert.alert('Check Date of Birth', dobProblem);
       return;
     }
+    if (blockedByRequired()) return;
     setSaving(true);
     try {
       const changedTo = await saveProfileDraft();
@@ -303,14 +333,12 @@ export default function ProfileScreen() {
     }
   };
 
-  const skillsByCategory: Record<string, any[]> = {};
-  for (const sk of allSkills) {
-    const cat = sk.category || 'Other';
-    if (!skillsByCategory[cat]) skillsByCategory[cat] = [];
-    skillsByCategory[cat].push(sk);
-  }
-  const missingReferralFields = getMissingReferralFields(form, nsrpFullData, selectedSkills);
-  const requiredReferralCount = 19;
+  const missingRequired = getMissingRequiredItems(form, nsrpFullData, selectedSkills);
+  const missingReferralFields = missingRequired.map((m) => m.label);
+  const requiredMarks = showRequired
+    ? Object.fromEntries(missingRequired.map((m) => [m.key, REQUIRED_MESSAGE])) as Record<string, string>
+    : undefined;
+  const requiredReferralCount = REQUIRED_ITEM_COUNT;
   const filledReferralCount = requiredReferralCount - missingReferralFields.length;
 
   if (loading) {
@@ -365,9 +393,14 @@ export default function ProfileScreen() {
                 {filledReferralCount}/{requiredReferralCount}
               </Text>
             </View>
-            {savedFilled !== null && savedFilled !== filledReferralCount && (
+            {/* One "not saved" line: whether the typing is kept on this phone, and/or why Home shows another count. */}
+            {((draftSavedAt !== null && hasUnsavedChanges()) || (savedFilled !== null && savedFilled !== filledReferralCount)) && (
               <Text testID="unsaved-progress-note" style={styles.unsavedNote}>
-                Not saved yet: Home shows {savedFilled}/{requiredReferralCount} until you tap Save Profile.
+                {'Not saved yet'}
+                {draftSavedAt !== null && hasUnsavedChanges() ? ` (kept on this phone since ${draftTime(draftSavedAt)})` : ''}
+                {savedFilled !== null && savedFilled !== filledReferralCount
+                  ? `: Home shows ${savedFilled}/${requiredReferralCount} until your profile is saved.`
+                  : '. Tap Save Profile to save your answers.'}
               </Text>
             )}
             <View style={styles.progressTrack}>
@@ -381,7 +414,7 @@ export default function ProfileScreen() {
             </View>
             {missingReferralFields.length > 0 ? (
               <View style={styles.missingBox}>
-                <Text style={styles.requirementsIntro}>Complete these before submitting to PESO:</Text>
+                <Text style={styles.requirementsIntro}>Complete these before you can save or submit to PESO:</Text>
                 {missingReferralFields.slice(0, 8).map((field) => (
                   <Text key={field} style={styles.missingItem}>- {field}</Text>
                 ))}
@@ -435,6 +468,20 @@ export default function ProfileScreen() {
               <Text style={styles.ocrLinkText}>Fill from a scanned NSRP form (OCR Assistant, optional)</Text>
               <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
             </TouchableOpacity>
+
+            <TouchableOpacity
+              testID="profile-download-nsrp-pdf"
+              onPress={handleDownloadPdf}
+              disabled={downloadingPdf}
+              style={styles.ocrLink}
+              accessibilityRole="button"
+            >
+              <Ionicons name="document-text-outline" size={18} color={Colors.primary} />
+              <Text style={styles.ocrLinkText}>
+                {downloadingPdf ? 'Preparing your NSRP form...' : 'Download NSRP Form 1 (PDF) with your saved answers'}
+              </Text>
+              <Ionicons name="download-outline" size={16} color={Colors.primary} />
+            </TouchableOpacity>
           </Card>
 
           <NsrpForm
@@ -445,30 +492,30 @@ export default function ProfileScreen() {
               setNsrpFullData(nextFull as any);
             }}
             idPrefix="prof"
+            required={requiredMarks}
           />
 
           <ProfileSection title="Additional Information (not on the NSRP form)">
             <Input testID="prof-exp" label="Years of Work Experience" value={form.years_of_experience} onChangeText={(v) => setField('years_of_experience', v)} keyboardType="number-pad" />
           </ProfileSection>
 
-          <ProfileSection title="Skills">
-            <Text style={styles.help}>Tap to select skills you have. These are used for rule-based job matching only.</Text>
-            {orderSkillCategories(Object.keys(skillsByCategory)).map((cat) => (
-              <View key={cat} style={{ marginTop: Spacing.sm }}>
-                <Text style={styles.catLabel}>{cat}</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                  {skillsByCategory[cat].map((sk) => (
-                    <Chip
-                      key={sk.id}
-                      testID={`skill-${sk.id}`}
-                      label={sk.skill_name}
-                      active={selectedSkills.has(sk.id)}
-                      onPress={() => toggleSkill(sk.id)}
-                    />
-                  ))}
-                </View>
-              </View>
-            ))}
+          <ProfileSection title="Skills for Job Matching *">
+            {/* One helper line. The amber line appears only after a Save/Submit try while the required item is
+                missing (a skill here, or a training, eligibility/license, work experience or Section VIII answer). */}
+            <Text style={styles.help}>Tap the skills you have. Skills you ticked in NSRP Section VIII are added automatically.</Text>
+            {!!requiredMarks?.skills && (
+              <Text testID="prof-skills-required" style={styles.requiredNote}>
+                Required: pick at least one skill, or fill in NSRP Section V, VI, VII or VIII.
+              </Text>
+            )}
+            <SkillPicker
+              skills={allSkills}
+              selected={selectedSkills}
+              onToggle={toggleSkill}
+              testIDPrefix="skill"
+              fromSection8={section8SkillIds(nsrpFullData, allSkills)}
+              hideCategory={NSRP_SKILL_CATEGORY}
+            />
           </ProfileSection>
 
           <View style={{ marginVertical: Spacing.md }}>
@@ -478,26 +525,6 @@ export default function ProfileScreen() {
       </ScrollView>
     </KeyboardAvoidingView>
   );
-}
-
-// Older profiles stored free-text answers ("Yes", "NO"); align them with the yes/no selectors.
-function normalizeYesNo(full: typeof defaultNsrpFullData) {
-  const next = { ...full };
-  (['looking_for_work', 'willing_to_work_immediately', 'four_ps_beneficiary'] as const).forEach((key) => {
-    const v = String(next[key] ?? '').trim().toLowerCase();
-    if (v === 'yes' || v === 'no') next[key] = v;
-  });
-  return next;
-}
-
-function parseFullData(value: any) {
-  if (!value) return {};
-  if (typeof value === 'object') return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return {};
-  }
 }
 
 function ProfileSection({ title, children }: { title: string; children: React.ReactNode }) {
@@ -554,6 +581,7 @@ const styles = StyleSheet.create({
   noticeText: { fontSize: FontSize.sm, color: Colors.gray, lineHeight: 20, marginBottom: Spacing.md },
   requirementsCard: { backgroundColor: '#FEF3C7', borderColor: Colors.warning, borderWidth: 1, marginTop: Spacing.sm, marginBottom: Spacing.md },
   readyCard: { backgroundColor: Colors.cardHighlight, borderColor: Colors.primarySoft, borderWidth: 1, marginTop: Spacing.sm, marginBottom: Spacing.md },
+  requiredNote: { fontSize: FontSize.xs, fontWeight: '700', color: StatusColors.needs_revision.text, marginTop: 4, marginBottom: Spacing.xs },
   unsavedNote: { fontSize: FontSize.xs, color: StatusColors.needs_revision.text, marginBottom: Spacing.xs },
   requirementsIntro: { fontSize: FontSize.xs, color: '#92400E', fontWeight: '900', marginBottom: 6 },
   missingItem: { fontSize: FontSize.xs, color: '#92400E', lineHeight: 18, fontWeight: '700' },
@@ -571,7 +599,6 @@ const styles = StyleSheet.create({
   sectionCard: { marginBottom: Spacing.md, borderRadius: Radius.lg },
   formTitle: { fontSize: FontSize.md, fontWeight: '900', color: Colors.textDark, marginBottom: Spacing.md },
   help: { fontSize: FontSize.xs, color: Colors.gray, marginBottom: 4, lineHeight: 18 },
-  catLabel: { fontSize: FontSize.xs, color: Colors.primary, fontWeight: '900', marginBottom: 6, textTransform: 'uppercase' },
   selectLabel: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.textDark, marginBottom: 6 },
   optBtn: { borderWidth: 1, borderRadius: Radius.pill, paddingHorizontal: 12, paddingVertical: 7, marginRight: 6, marginBottom: 6 },
   twoColumn: { flexDirection: 'row' },

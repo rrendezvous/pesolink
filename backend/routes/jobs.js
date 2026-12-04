@@ -6,8 +6,9 @@ const db = require('../db');
 const { authenticate } = require('../middleware/auth');
 
 const { requiredMatchesFor } = require('../services/nsrpReview');
-const { getSkillComparison } = require('../services/referral');
+const { getSkillComparison, buildSkillComparison } = require('../services/referral');
 
+const { seekerSkillsForMatching } = require('../services/section8Skills');
 const router = express.Router();
 
 // GET /api/jobs - list active jobs with search/filter
@@ -41,6 +42,28 @@ router.get('/', authenticate, async (req, res) => {
     sql += ' ORDER BY jp.posted_at DESC';
 
     const [jobs] = await db.query(sql, params);
+
+    // For a job seeker: the matched skill count of each job (panel revision, Dec 2026), so the app can offer
+    // "Most matched skills first". Same rule as the job details screen (buildSkillComparison: required skills
+    // the job seeker has, including NSRP Section VIII ticks). The list order from the server stays newest first.
+    if (req.user.role === 'job_seeker' && jobs.length) {
+      const [[me]] = await db.query('SELECT id FROM job_seekers WHERE user_id = ?', [req.user.id]);
+      const mine = me ? (await seekerSkillsForMatching(db, [me.id])).get(me.id) : [];
+      const [required] = await db.query(
+        'SELECT job_post_id, skill_id AS id FROM job_required_skills WHERE job_post_id IN (?)',
+        [jobs.map((j) => j.id)],
+      );
+      const byJob = new Map();
+      for (const r of required) {
+        if (!byJob.has(r.job_post_id)) byJob.set(r.job_post_id, []);
+        byJob.get(r.job_post_id).push({ id: r.id });
+      }
+      for (const job of jobs) {
+        const { matched_count: matched, total_required_skills: total } = buildSkillComparison(byJob.get(job.id) || [], mine);
+        job.matched_count = matched;
+        job.total_required_skills = total;
+      }
+    }
     res.json({ jobs });
   } catch (err) {
     console.error('[Jobs LIST]', err);

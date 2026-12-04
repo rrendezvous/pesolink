@@ -128,6 +128,31 @@ export default function AdminDashboard() {
             />
           </View>
 
+          {/* Panel revision (Dec 2026): how many NSRP form pages were scanned with the OCR Assistant.
+              Each page is one upload (page 1 and page 2 count separately). */}
+          <Text style={styles.sectionTitle}>Scanned NSRP Forms (OCR Assistant)</Text>
+          <View style={styles.routingRow}>
+            <RoutingCard
+              testID="stat-scanned"
+              icon="scan-outline"
+              value={stats?.scanned_nsrp_uploads ?? '-'}
+              label="Scanned Pages"
+              onPress={() => go('manage-job-seekers')}
+            />
+            <RoutingCard
+              testID="stat-scanned-confirmed"
+              icon="checkmark-circle-outline"
+              value={stats?.scanned_nsrp_confirmed ?? '-'}
+              label="Confirmed by Job Seeker"
+              onPress={() => go('manage-job-seekers')}
+            />
+          </View>
+          {!!stats && (
+            <Text testID="stat-scanned-seekers" style={styles.scanNote}>
+              {plural(Number(stats.scanned_nsrp_job_seekers) || 0, 'job seeker', 'job seekers')} used the OCR Assistant.
+            </Text>
+          )}
+
           <Text style={styles.sectionTitle}>Manage</Text>
           <View style={styles.stack}>
             <ActionButton
@@ -143,6 +168,13 @@ export default function AdminDashboard() {
               label="Job Posts"
               detail={stats ? `${stats.active_jobs} active / ${stats.total_jobs} total` : 'Monitor and close job posts'}
               onPress={() => go('monitor-jobs')}
+            />
+            <ActionButton
+              testID="action-reports"
+              icon="bar-chart-outline"
+              label="Reports"
+              detail="Registered, referred and placed job seekers (PDF)"
+              onPress={() => go('reports')}
             />
           </View>
 
@@ -248,6 +280,7 @@ const styles = StyleSheet.create({
   headerTitle: { color: Colors.white, fontSize: FontSize.xl, fontWeight: '900', marginTop: 4 },
   headerSub: { color: Colors.cardHighlight, fontSize: FontSize.sm, marginTop: 4 },
   body: { padding: Spacing.md },
+  scanNote: { fontSize: FontSize.xs, color: Colors.gray, marginTop: -4, marginBottom: Spacing.sm },
   sectionTitle: {
     fontSize: FontSize.xs,
     fontWeight: '900',

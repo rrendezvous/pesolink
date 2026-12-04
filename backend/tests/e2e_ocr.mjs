@@ -48,6 +48,15 @@ check('each hint names a field, a label and a reason',
   (r.data?.review_flags || []).every((f) => f.key && f.label && f.reason), JSON.stringify(r.data?.review_flags));
 check('no "whole page" hint when the form was located', !(r.data?.review_flags || []).some((f) => f.key === '__page'));
 
+check('Preferred Work Location: only Local ticked reads as local', d.nsrp_full_data?.preferred_work_location === 'local', d.nsrp_full_data?.preferred_work_location);
+
+console.log('Page 1 with both Local and Overseas ticked');
+r = await scan(token, 'nsrp-page-1-sample-local-and-overseas.jpg');
+d = r.data?.extracted_data || {};
+check('both ticks read as "local, overseas" (the form allows both)', d.nsrp_full_data?.preferred_work_location === 'local, overseas', d.nsrp_full_data?.preferred_work_location);
+check('both ticks get a hint to confirm',
+  (r.data?.review_flags || []).some((f) => f.key === 'preferred_work_location' && /Both Local and Overseas/.test(f.reason)), JSON.stringify(r.data?.review_flags));
+
 console.log('Page 1 photographed sideways');
 r = await scan(token, 'nsrp-page-1-sample-sideways.jpg');
 d = r.data?.extracted_data || {};

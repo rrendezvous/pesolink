@@ -2,8 +2,9 @@
 // Skills master list for rule-based skill matching
 // Skills corresponding to the NSRP Form 1 (January 2017) Section VIII "Other Skills Acquired Without
 // Formal Training" checklist share one category (NSRP_SECTION_VIII_CATEGORY); some names are adapted
-// (marked "NSRP VIII: <form wording>"). Painter/Artist has no entry. The other skills were defined during
-// development. The whole list is still to be confirmed with PESO Misamis Oriental.
+// (marked "NSRP VIII: <form wording>"). All 17 boxes have an entry: Painter/Artist was added on 2026-12-01
+// (final defense revision) so every Section VIII tick can count for matching; it is not yet confirmed by
+// PESO (the other 67 were confirmed on 2026-10-26). The other skills were defined during development.
 // Non-destructive sync (keeps existing skill IDs, updates categories):
 //   node seed-skills.js
 // ============================================================
@@ -37,6 +38,7 @@ const SKILLS = [
   ['Electrical Wiring', NSRP_SECTION_VIII_CATEGORY], // NSRP VIII: Electrician
   ['Plumbing', NSRP_SECTION_VIII_CATEGORY], // NSRP VIII
   ['Painting', NSRP_SECTION_VIII_CATEGORY], // NSRP VIII: Painting Jobs
+  ['Painter/Artist', NSRP_SECTION_VIII_CATEGORY], // NSRP VIII (added 2026-12-01; not yet PESO-confirmed)
   ['Heavy Equipment Operation', 'Construction / Trades'],
   ['Automotive Servicing', NSRP_SECTION_VIII_CATEGORY], // NSRP VIII: Auto Mechanic
 

@@ -2,6 +2,7 @@
 // PESO Admin Routes - employer approvals, monitoring, simple counts
 // ============================================================
 const express = require('express');
+const { seekerSkillsForMatching } = require('../services/section8Skills');
 const db = require('../db');
 const { isValidEmail, INVALID_EMAIL_MESSAGE } = require('../services/email');
 const { authenticate, requireRole } = require('../middleware/auth');
@@ -365,14 +366,9 @@ router.get('/job-seekers/:id/profile', async (req, res) => {
     const profile = rows[0];
     profile.nsrp_full_data = parseFullData(profile.nsrp_full_data);
 
-    const [skills] = await conn.query(
-      `SELECT s.id, s.skill_name, s.category, jss.proficiency_level
-       FROM job_seeker_skills jss
-       JOIN skills s ON s.id = jss.skill_id
-       WHERE jss.job_seeker_id = ?
-       ORDER BY s.category, s.skill_name`,
-      [profile.id]
-    );
+    // Skills used for matching: picked from the skills list + from ticked NSRP Section VIII boxes.
+    const skills = ((await seekerSkillsForMatching(conn, [profile.id])).get(profile.id) || [])
+      .sort((a, b) => String(a.category).localeCompare(String(b.category)) || a.skill_name.localeCompare(b.skill_name));
 
     const [applications] = await conn.query(
       `SELECT ja.id, ja.application_status, ja.referral_status, ja.applied_at, jp.job_title, e.company_name
@@ -697,13 +693,8 @@ router.get('/applications/:id', async (req, res) => {
     const profile = profiles[0];
     profile.nsrp_full_data = parseFullData(profile.nsrp_full_data);
 
-    const [skills] = await db.query(
-      `SELECT s.id, s.skill_name, s.category, jss.proficiency_level
-       FROM job_seeker_skills jss JOIN skills s ON s.id = jss.skill_id
-       WHERE jss.job_seeker_id = ?
-       ORDER BY s.category, s.skill_name`,
-      [profile.id]
-    );
+    const skills = ((await seekerSkillsForMatching(db, [profile.id])).get(profile.id) || [])
+      .sort((a, b) => String(a.category).localeCompare(String(b.category)) || a.skill_name.localeCompare(b.skill_name));
     const [requiredSkills] = await db.query(
       `SELECT s.id, s.skill_name, s.category
        FROM job_required_skills jrs JOIN skills s ON s.id = jrs.skill_id
@@ -763,12 +754,21 @@ router.get('/stats', async (req, res) => {
     const [[completeProfileCount]] = await db.query(
       'SELECT COUNT(*) AS count FROM job_seekers WHERE profile_completed = TRUE'
     );
+    // Scanned NSRP form pages (OCR Assistant uploads): all, the ones the job seeker confirmed, and how many job seekers.
+    const [[scanCount]] = await db.query(
+      `SELECT COUNT(*) AS uploads, COALESCE(SUM(ocr_confirmed = TRUE), 0) AS confirmed,
+              COUNT(DISTINCT job_seeker_id) AS job_seekers
+       FROM uploaded_nsrp_forms`
+    );
 
     res.json({
       pending_nsrp_reviews: pendingNsrpCount.count,
       verified_nsrp_profiles: verifiedNsrpCount.count,
       peso_referred_applications: endorsedCount.count,
       complete_nsrp_profiles: completeProfileCount.count,
+      scanned_nsrp_uploads: Number(scanCount.uploads),
+      scanned_nsrp_confirmed: Number(scanCount.confirmed),
+      scanned_nsrp_job_seekers: Number(scanCount.job_seekers),
       total_users: userCount.count,
       total_job_seekers: seekerCount.count,
       total_employers: employerCount.count,

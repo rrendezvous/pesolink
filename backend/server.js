@@ -16,10 +16,13 @@ if (missingEnvs.length > 0) {
 const authRoutes = require('./routes/auth');
 const jobSeekerRoutes = require('./routes/jobSeeker');
 const nsrpRoutes = require('./routes/nsrp');
+const nsrpPdfRoutes = require('./routes/nsrpPdf');
 const jobsRoutes = require('./routes/jobs');
 const applicationsRoutes = require('./routes/applications');
 const employerRoutes = require('./routes/employer');
 const adminRoutes = require('./routes/admin');
+const reportRoutes = require('./routes/reports');
+const adminEncodeRoutes = require('./routes/adminEncode');
 const miscRoutes = require('./routes/misc');
 
 const app = express();
@@ -42,9 +45,12 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/job-seeker', jobSeekerRoutes);
 app.use('/api/nsrp', nsrpRoutes);
+app.use('/api/nsrp-pdf', nsrpPdfRoutes);
 app.use('/api/jobs', jobsRoutes);
 app.use('/api/applications', applicationsRoutes);
 app.use('/api/employer', employerRoutes);
+app.use('/api/admin/reports', reportRoutes);
+app.use('/api/admin/encode', adminEncodeRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api', miscRoutes);
 

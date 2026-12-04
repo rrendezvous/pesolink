@@ -90,13 +90,16 @@ router.post('/register', async (req, res) => {
 });
 
 // POST /api/auth/login
+// One sign-in for all three roles (final defense revision, Dec 2026): the role comes from the account itself,
+// and the app opens that role's screens. `role` is optional; when an older app version still sends one, it must
+// be valid and match the account, as before.
 router.post('/login', async (req, res) => {
   const { email, password, role } = req.body;
   const allowedRoles = ['job_seeker', 'employer', 'admin'];
-  if (!email || !password || !role) {
-    return res.status(400).json({ error: 'Email, password and role are required' });
+  if (!email || !password) {
+    return res.status(400).json({ error: 'Email and password are required' });
   }
-  if (!allowedRoles.includes(role)) {
+  if (role !== undefined && role !== null && role !== '' && !allowedRoles.includes(role)) {
     return res.status(400).json({ error: 'Invalid account role' });
   }
 
@@ -121,7 +124,7 @@ router.post('/login', async (req, res) => {
       return res.status(403).json({ error });
     }
 
-    if (user.role !== role) {
+    if (role && user.role !== role) {
       return res.status(403).json({ error: 'Selected login role does not match this account.' });
     }
 

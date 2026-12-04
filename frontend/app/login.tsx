@@ -1,9 +1,11 @@
 // ============================================================
 // Login Screen
+// One sign-in for job seekers, employers and PESO Admin (final defense revision, Dec 2026): no role to pick.
+// The server reads the role from the account, and the app opens that role's home screen.
 // ============================================================
 import React, { useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, Alert, TouchableOpacity,
+  View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Button, Input } from '../src/components/ui';
@@ -11,10 +13,13 @@ import { api, getApiError } from '../src/api/client';
 import { useAuth } from '../src/context/AuthContext';
 import { Colors, Spacing, FontSize, Radius } from '../src/constants/theme';
 
+// The website is for PESO Admin only; job seekers and employers sign in on the mobile app.
+const isWeb = Platform.OS === 'web';
+const WEB_NOT_ADMIN = 'The PESO-Link MisOr website is for PESO Admin. Job seekers and employers, please sign in on the PESO-Link MisOr mobile app.';
+
 export default function Login() {
   const router = useRouter();
   const { login } = useAuth();
-  const [loginMode, setLoginMode] = useState<'Job Seeker' | 'Employer' | 'Admin'>('Job Seeker');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -26,14 +31,12 @@ export default function Login() {
     }
     setLoading(true);
     try {
-      const requestedRole = loginMode === 'Job Seeker'
-        ? 'job_seeker'
-        : loginMode.toLowerCase();
-      const res = await api.post('/auth/login', {
-        email: email.trim(),
-        password,
-        role: requestedRole,
-      });
+      const res = await api.post('/auth/login', { email: email.trim(), password });
+      if (isWeb && res.data.user?.role !== 'admin') {
+        // Not saved: no job seeker or employer session is kept on the website.
+        Alert.alert('Use the Mobile App', WEB_NOT_ADMIN);
+        return;
+      }
       await login(res.data.token, res.data.user);
       const role = res.data.user.role;
       if (role === 'job_seeker') router.replace('/(seeker)/dashboard');
@@ -55,30 +58,12 @@ export default function Login() {
         <View style={styles.topBlock}>
           <Text style={styles.kicker}>PESO-Link MisOr</Text>
           <Text style={styles.title}>Welcome</Text>
-          <Text style={styles.subtitle}>Enter your account details to continue.</Text>
+          <Text style={styles.subtitle}>
+            {isWeb ? 'PESO Admin website. Sign in with your PESO Admin account.' : 'Enter your account details to continue.'}
+          </Text>
         </View>
 
         <View style={styles.sheet}>
-          <View style={styles.segment}>
-            {(['Job Seeker', 'Employer', 'Admin'] as const).map((mode) => (
-              <TouchableOpacity
-                key={mode}
-                testID={`login-mode-${mode.toLowerCase().replace(' ', '-')}`}
-                onPress={() => setLoginMode(mode)}
-                activeOpacity={0.75}
-                style={[styles.segmentItem, loginMode === mode && styles.segmentActive]}
-              >
-                <Text style={[styles.segmentText, loginMode === mode && styles.segmentTextActive]}>{mode}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-          <Text style={styles.modeNote}>
-            {loginMode === 'Job Seeker'
-              ? 'Use your registered job seeker account.'
-              : loginMode === 'Employer'
-                ? 'Employer accounts are created by PESO Admin.'
-                : 'PESO Admin access only.'}
-          </Text>
 
           <Input
             testID="login-email"
@@ -105,10 +90,15 @@ export default function Login() {
             style={{ marginTop: Spacing.md }}
           />
 
-          {loginMode === 'Job Seeker' && (
-            <Text style={styles.linkText} onPress={() => router.push('/register')} testID="go-register">
-              New job seeker? <Text style={styles.link}>Create an account</Text>
-            </Text>
+          {isWeb ? (
+            <Text style={styles.footNote}>Job seekers and employers use the PESO-Link MisOr mobile app.</Text>
+          ) : (
+            <>
+              <Text style={styles.linkText} onPress={() => router.push('/register')} testID="go-register">
+                New job seeker? <Text style={styles.link}>Create an account</Text>
+              </Text>
+              <Text style={styles.footNote}>Employer accounts are created by PESO Admin.</Text>
+            </>
           )}
         </View>
       </ScrollView>
@@ -135,33 +125,7 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     marginTop: -Spacing.md,
   },
-  segment: {
-    flexDirection: 'row',
-    backgroundColor: Colors.cardHighlight,
-    borderRadius: Radius.md,
-    padding: 4,
-    marginBottom: Spacing.sm,
-  },
-  segmentItem: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: Radius.sm,
-  },
-  segmentActive: {
-    backgroundColor: Colors.white,
-  },
-  segmentText: {
-    color: Colors.gray,
-    fontSize: FontSize.xs,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  segmentTextActive: {
-    color: Colors.primaryDark,
-  },
-  modeNote: { color: Colors.gray, fontSize: FontSize.xs, marginBottom: Spacing.lg, lineHeight: 16 },
   linkText: { textAlign: 'center', color: Colors.textDark, fontSize: FontSize.sm, marginTop: Spacing.lg },
   link: { color: Colors.primary, fontWeight: '800' },
+  footNote: { textAlign: 'center', color: Colors.gray, fontSize: FontSize.xs, marginTop: Spacing.sm },
 });

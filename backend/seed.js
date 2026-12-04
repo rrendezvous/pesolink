@@ -112,6 +112,7 @@ async function run() {
         expected_salary: 'PHP 15,000 - 18,000',
         languages: { english: lang(true, true, true, true), filipino: lang(true, true, true, true), other: { name: 'Cebuano', ...lang(true, true, true, true) } },
         education: {
+          elementary: { school: 'Macabalan Elementary School', year_graduated: '2011' },
           secondary: { school: 'Macabalan National High School', year_graduated: '2017' },
           tertiary: { school: 'Xavier University', course: 'BS Business Administration', year_graduated: '2021' },
         },

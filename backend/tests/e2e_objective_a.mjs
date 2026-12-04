@@ -60,10 +60,11 @@ const nsrpNames = [
   'Automotive Servicing', 'Beauty Care', 'Carpentry', 'Computer Literacy', 'Domestic Work', 'Driving',
   'Electrical Wiring', 'Embroidery', 'Gardening', 'Masonry', 'Painting', 'Photography', 'Plumbing',
   'Dressmaking', 'Stenography', 'Tailoring',
+  'Painter/Artist', // added 2026-12-01 (final defense revision) so all 17 Section VIII boxes have a skill
 ];
 check('every seeded skill name exists exactly once',
   SEED_SKILLS.every(([n]) => skills.filter((s) => s.skill_name === n).length === 1));
-check('the 16 Section VIII-related skills share the NSRP category',
+check('the 17 Section VIII-related skills share the NSRP category',
   nsrpNames.every((n) => skills.find((s) => s.skill_name === n)?.category === NSRP_SECTION_VIII_CATEGORY),
   JSON.stringify(skills.filter((s) => nsrpNames.includes(s.skill_name)).map((s) => [s.skill_name, s.category])));
 check('no other skill is in the NSRP category',
@@ -123,7 +124,10 @@ check('apply to expired job -> JOB_CLOSED', r.status === 404 && r.data.code === 
 console.log('Skill comparison edge cases');
 check('Pedro removes all skills', (await call('POST', '/job-seeker/skills', pedro, { skills: [] })).status === 200);
 r = await call('GET', `/jobs/${juniorDev.id}/match`, pedro);
-check('no saved skills -> skills_confirmed false', r.data.skills_confirmed === false && r.data.total_required === 4, JSON.stringify(r.data));
+// Since the final defense revision (Dec 2026), NSRP Section VIII ticks count as skills: Pedro's seeded ticks
+// (Electrician, Carpentry Work, Masonry) still give him profile skills after he removes his picked skills.
+// The "no skills at all -> skills_confirmed false" case is checked in e2e_panel_revisions.mjs.
+check('no picked skills but Section VIII ticks -> skills_confirmed true', r.data.skills_confirmed === true && r.data.total_required === 4 && r.data.matched_count === 0, JSON.stringify(r.data));
 r = await call('GET', `/jobs/${juniorDev.id}/match`, juan);
 check('Juan sees 4/4 matched', r.data.skills_confirmed === true && r.data.matched_count === 4);
 
