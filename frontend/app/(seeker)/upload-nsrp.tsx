@@ -9,11 +9,14 @@ import {
 import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { Button, Card, BackLink } from '../../src/components/ui';
+import { Button, Card, BackLink, Chip } from '../../src/components/ui';
 import { NsrpForm } from '../../src/components/NsrpForm';
 import { api, getApiError } from '../../src/api/client';
 import { sentBackMessage } from '../../src/utils/referral';
 import { birthDateError } from '../../src/utils/dates';
+import {
+  answerText, changeState, compareWithSaved, getAt, hasSavedAnswers, protectSavedAnswers, setAt, type ScanChange,
+} from '../../src/utils/scanChanges';
 import { Colors, Spacing, FontSize, Radius, StatusColors } from '../../src/constants/theme';
 
 const OCR_UPLOAD_TIMEOUT_MS = 90000;
@@ -117,6 +120,11 @@ export default function UploadNSRP() {
   const reviewBase = useRef<string | null>(null);
   const extractedRef = useRef<any | null>(null);
   useEffect(() => { extractedRef.current = extracted; }, [extracted]);
+  // What the scans in this review read (OCR answers only, without the saved profile), to list the answers that
+  // differ from the saved profile. Each changed answer starts on the saved answer (Keep Saved).
+  const [scanReading, setScanReading] = useState<any | null>(null);
+  const scanReadingRef = useRef<any | null>(null);
+  const [savedStatus, setSavedStatus] = useState<string>('');
 
   const [ocrSuccess, setOcrSuccess] = useState<boolean | null>(null);
   const [ocrStatus, setOcrStatus] = useState('');
@@ -148,6 +156,8 @@ export default function UploadNSRP() {
     setOcrRegions(null);
     setShowRawText(false);
     setReviewFlags({});
+    scanReadingRef.current = null;
+    setScanReading(null);
   }, []);
 
   const clearAll = useCallback(() => {
@@ -179,8 +189,9 @@ export default function UploadNSRP() {
           );
         }
         setSavedProfile(next);
+        setSavedStatus(prof.nsrp_status || '');
       })
-      .catch(() => setSavedProfile(null));
+      .catch(() => { setSavedProfile(null); setSavedStatus(''); });
     api.get('/nsrp/scan-history')
       .then((res) => setScanHistory(res.data))
       .catch(() => setScanHistory(null));
@@ -218,7 +229,30 @@ export default function UploadNSRP() {
   // One hint per field (both pages can carry a "whole page" hint).
   const allFlags = [...(reviewFlags.page1 || []), ...(reviewFlags.page2 || [])]
     .filter((f, i, list) => list.findIndex((g) => g.key === f.key) === i);
-  const flagMap: Record<string, string> = Object.fromEntries(allFlags.map((f) => [f.key, f.reason]));
+  const scanFlagMap: Record<string, string> = Object.fromEntries(allFlags.map((f) => [f.key, f.reason]));
+
+  // Answers the scan read differently from the saved profile (only when there is a saved profile to compare with).
+  const comparing = !!extracted && !!scanReading && !!savedProfile && hasSavedAnswers(savedProfile);
+  const { changes, added } = comparing ? compareWithSaved(savedProfile, scanReading) : { changes: [] as ScanChange[], added: 0 };
+  const states = changes.map((c) => changeState(extracted, c));
+  // The card is shown when something differs, or (green) when there were saved answers to compare with. A first
+  // scan of a new account (only the name typed at sign-up is saved) shows no card unless the name differs.
+  const showChanges = comparing && (changes.length > 0 || hasSavedAnswers(savedProfile, true));
+  const changeNote = (c: ScanChange, i: number) => {
+    if (states[i] === 'saved') return `The scan read "${answerText(c.scan)}". Your saved answer is kept (see the list above).`;
+    if (states[i] === 'scan') return `Changed from your saved answer "${answerText(c.saved)}".`;
+    return `Edited by you. Saved answer: "${answerText(c.saved)}"; scan: "${answerText(c.scan)}".`;
+  };
+  const flagMap: Record<string, string> = { ...scanFlagMap };
+  changes.forEach((c, i) => {
+    flagMap[c.key] = flagMap[c.key] ? `${flagMap[c.key]} ${changeNote(c, i)}` : changeNote(c, i);
+  });
+  const pickAnswer = (c: ScanChange, which: 'saved' | 'scan') => {
+    setExtracted((current: any) => setAt(current, c.path, which === 'saved' ? c.saved : c.scan));
+  };
+  const pickAll = (which: 'saved' | 'scan') => {
+    setExtracted((current: any) => changes.reduce((acc, c) => setAt(acc, c.path, which === 'saved' ? c.saved : c.scan), current));
+  };
 
   const getOcrRequestMessage = (err: any, stage: 'upload' | 'extract') => {
     if (err?.code === 'ECONNABORTED' || String(err?.message || '').toLowerCase().includes('timeout')) {
@@ -358,7 +392,15 @@ export default function UploadNSRP() {
       const nextFieldCount = Number(exRes.data.field_count || 0);
       const nextPageType = exRes.data.page_type || '';
       if (!extractedRef.current && savedProfile) reviewBase.current = JSON.stringify(savedProfile);
-      setExtracted((current: any) => mergeExtractedData(current || savedProfile, exRes.data.extracted_data));
+      const incoming = mergeExtractedData(null, exRes.data.extracted_data);
+      const reading = mergeExtractedData(scanReadingRef.current, exRes.data.extracted_data);
+      scanReadingRef.current = reading;
+      setScanReading(reading);
+      const { changes: found } = compareWithSaved(savedProfile, reading);
+      setExtracted((current: any) => {
+        const before = current || savedProfile;
+        return protectSavedAnswers(mergeExtractedData(before, exRes.data.extracted_data), before, incoming, found);
+      });
       setRawText(exRes.data.raw_text || '');
       setOcrRegions(exRes.data.ocr_regions || null);
       if (nextPageType === 'page1' || nextPageType === 'page2') {
@@ -390,13 +432,36 @@ export default function UploadNSRP() {
     }
   };
 
-  const confirmAndSave = async () => {
+  const confirmAndSave = () => {
     if (!extracted) return;
     const dobProblem = birthDateError(extracted.date_of_birth);
     if (dobProblem) {
       Alert.alert('Check Date of Birth', dobProblem);
       return;
     }
+    if (!changes.length) {
+      saveReview();
+      return;
+    }
+    // A short summary first, so nothing saved is replaced without the job seeker seeing it.
+    const replaced = states.filter((st) => st !== 'saved').length;
+    const kept = states.length - replaced;
+    const lines = [
+      `${replaced} saved answer${replaced === 1 ? '' : 's'} will change.`,
+      `${kept} saved answer${kept === 1 ? '' : 's'} will stay as saved.`,
+    ];
+    if (added > 0) lines.push(`${added} new answer${added === 1 ? '' : 's'} will be added.`);
+    if (savedStatus === 'verified' && (replaced > 0 || added > 0)) {
+      lines.push('Your profile is PESO-verified, so it will go back to PESO for checking.');
+    }
+    Alert.alert('Save These Answers?', lines.join('\n'), [
+      { text: 'Go Back', style: 'cancel' },
+      { text: 'Save', onPress: () => { saveReview(); } },
+    ]);
+  };
+
+  const saveReview = async () => {
+    if (!extracted) return;
     setConfirming(true);
     try {
       const res = await api.post('/nsrp/confirm', { upload_id: uploadId, upload_ids: reviewUploadIds, confirmed_data: extracted });
@@ -548,6 +613,50 @@ export default function UploadNSRP() {
                 </Text>
               </Card>
             )}
+            {showChanges && (
+              <Card style={changes.length > 0 ? styles.changesCard : styles.sameCard} testID="scan-changes">
+                {changes.length > 0 ? (
+                  <View>
+                    <Text style={styles.flagTitle} testID="scan-changes-title">
+                      {`${changes.length} answer${changes.length === 1 ? '' : 's'} differ${changes.length === 1 ? 's' : ''} from your saved profile`}
+                    </Text>
+                    <Text style={styles.changeIntro}>
+                      Each answer starts on your saved answer. Tap Use Scan only where the scan is right and your paper form has changed.
+                    </Text>
+                    {changes.map((c, i) => (
+                      <View key={c.key} style={styles.changeRow} testID={`change-${c.key}`}>
+                        <Text style={styles.changeLabel}>{c.label}</Text>
+                        <Text style={styles.changeValue}>{`Saved: ${answerText(c.saved)}`}</Text>
+                        <Text style={styles.changeValue}>{`Scan: ${answerText(c.scan)}`}</Text>
+                        {states[i] === 'edited' && (
+                          <Text style={styles.changeEdited}>{`You edited this answer below: ${answerText(getAt(extracted, c.path)) || '(blank)'}`}</Text>
+                        )}
+                        <View style={styles.changeChoices}>
+                          <Chip testID={`keep-${c.key}`} label="Keep Saved" active={states[i] === 'saved'} onPress={() => pickAnswer(c, 'saved')} />
+                          <Chip testID={`use-${c.key}`} label="Use Scan" active={states[i] === 'scan'} onPress={() => pickAnswer(c, 'scan')} />
+                        </View>
+                      </View>
+                    ))}
+                    {changes.length > 1 && (
+                      <View style={styles.changeAll}>
+                        <Chip testID="keep-all-saved" label="Keep All Saved" active={states.every((st) => st === 'saved')} onPress={() => pickAll('saved')} />
+                        <Chip testID="use-all-scan" label="Use All Scan Answers" active={states.every((st) => st === 'scan')} onPress={() => pickAll('scan')} />
+                      </View>
+                    )}
+                  </View>
+                ) : (
+                  <Text style={styles.sameTitle} testID="scan-no-changes">No saved answers differ from this scan</Text>
+                )}
+                {added > 0 && (
+                  <Text style={styles.addedLine} testID="scan-added">
+                    {`${added} new answer${added === 1 ? ' was' : 's were'} added from the scan (fields that were empty in your profile).`}
+                  </Text>
+                )}
+                {savedStatus === 'verified' && changes.length > 0 && (
+                  <Text style={styles.addedLine}>Your profile is PESO-verified: if any saved answer changes, it goes back to PESO for checking.</Text>
+                )}
+              </Card>
+            )}
             {extracted && <NsrpForm value={extracted} onChange={setExtracted} idPrefix="rev" flags={flagMap} />}
             {extracted && (
               <Card style={styles.reviewCard}>
@@ -627,6 +736,24 @@ const styles = StyleSheet.create({
   flagTitle: { fontWeight: '900', color: StatusColors.needs_revision.text, fontSize: FontSize.sm, marginBottom: 4 },
   flagItem: { color: StatusColors.needs_revision.text, fontSize: FontSize.xs, lineHeight: 17 },
   flagNote: { color: StatusColors.needs_revision.text, fontSize: FontSize.xs, marginTop: 6, fontStyle: 'italic' },
+  changeIntro: { color: StatusColors.needs_revision.text, fontSize: FontSize.xs, lineHeight: 17, marginBottom: Spacing.sm },
+  changeRow: {
+    borderTopWidth: 1, borderTopColor: StatusColors.needs_revision.border, paddingTop: Spacing.sm, marginTop: 4,
+  },
+  changeLabel: { fontWeight: '900', color: Colors.textDark, fontSize: FontSize.sm, marginBottom: 2 },
+  changeValue: { color: Colors.textDark, fontSize: FontSize.xs, lineHeight: 17 },
+  changeEdited: { color: StatusColors.needs_revision.text, fontSize: FontSize.xs, fontStyle: 'italic', marginTop: 2 },
+  changeChoices: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 6 },
+  changeAll: {
+    flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1, borderTopColor: StatusColors.needs_revision.border,
+    paddingTop: Spacing.sm, marginTop: 4,
+  },
+  changesCard: {
+    marginTop: Spacing.sm, backgroundColor: StatusColors.needs_revision.bg, borderColor: StatusColors.needs_revision.border,
+  },
+  sameCard: { marginTop: Spacing.sm, backgroundColor: StatusColors.hired.bg, borderColor: StatusColors.hired.border },
+  sameTitle: { fontWeight: '900', color: StatusColors.hired.text, fontSize: FontSize.sm },
+  addedLine: { color: Colors.textDark, fontSize: FontSize.xs, lineHeight: 17, marginTop: Spacing.sm },
   warningText: { color: '#92400E', fontSize: FontSize.xs, marginTop: 4, lineHeight: 16 },
   rawToggle: { marginBottom: Spacing.sm },
   rawToggleText: { color: Colors.primary, fontSize: FontSize.xs, fontWeight: '900' },
