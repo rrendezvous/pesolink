@@ -37,8 +37,11 @@ export default function JobBrowse() {
   // Sort choices (panel revisions, Dec 2026). The server list is newest first; nothing is hidden.
   //  - skills: more matched skills first (same matched count as the job details screen); ties stay newest first
   //  - location: jobs in the job seeker's preferred work locations (NSRP Section II) first
-  const [sortMode, setSortMode] = useState<'newest' | 'skills' | 'location'>('newest');
-  const sortByLocation = sortMode === 'location';
+  //  - both on: preferred locations first, then more matched skills, then newest (a fixed order; no score is computed)
+  // "Skill matches" and "My locations" switch on and off; "Newest" switches both off.
+  const [sortBySkills, setSortBySkills] = useState(false);
+  const [sortByLocation, setSortByLocation] = useState(false);
+  const sortNewest = !sortBySkills && !sortByLocation;
   const [preferredPlaces, setPreferredPlaces] = useState<string[]>([]);
 
   useEffect(() => {
@@ -77,12 +80,13 @@ export default function JobBrowse() {
       .then((res) => setPreferredPlaces(preferredPlacesFromNsrp(res.data?.profile?.nsrp_full_data)))
       .catch(() => setPreferredPlaces([]));
   }, []));
-  const shownJobs = sortMode === 'location'
-    ? sortByPreferred(jobs, (j: any) => [j.location || ''], preferredPlaces)
-    : sortMode === 'skills'
-      // Array.prototype.sort is stable, so jobs with the same count keep the newest-first order.
-      ? [...jobs].sort((a: any, b: any) => (Number(b.matched_count) || 0) - (Number(a.matched_count) || 0))
-      : jobs;
+  // Array.prototype.sort is stable, so jobs with the same count keep the newest-first order; the location step then
+  // keeps that order inside each group (preferred locations first).
+  const bySkills = sortBySkills
+    ? [...jobs].sort((a: any, b: any) => (Number(b.matched_count) || 0) - (Number(a.matched_count) || 0))
+    : jobs;
+  const shownJobs = sortByLocation ? sortByPreferred(bySkills, (j: any) => [j.location || ''], preferredPlaces) : bySkills;
+  const locationSortWorks = sortByLocation && preferredPlaces.length > 0;
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -140,18 +144,21 @@ export default function JobBrowse() {
             <Text style={styles.filterLabel}>Sort</Text>
             {/* One scrolling row, like Job Type and Location above. */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-              <Chip testID="sort-newest" label="Newest" active={sortMode === 'newest'} onPress={() => setSortMode('newest')} />
-              <Chip testID="sort-skills" label="Skill matches" active={sortMode === 'skills'} onPress={() => setSortMode('skills')} />
-              <Chip testID="sort-preferred-location" label="My locations" active={sortMode === 'location'} onPress={() => setSortMode('location')} />
+              <Chip testID="sort-newest" label="Newest" active={sortNewest} onPress={() => { setSortBySkills(false); setSortByLocation(false); }} />
+              <Chip testID="sort-preferred-location" label="My locations" active={sortByLocation} onPress={() => setSortByLocation((v) => !v)} />
+              <Chip testID="sort-skills" label="Skill matches" active={sortBySkills} onPress={() => setSortBySkills((v) => !v)} />
             </ScrollView>
-            {sortMode === 'skills' && (
+            {sortBySkills && !locationSortWorks && (
               <Text testID="sort-skills-hint" style={styles.sortHint}>Jobs where more of the required skills match your profile skills are shown first.</Text>
             )}
-            {sortMode === 'location' && preferredPlaces.length > 0 && (
+            {locationSortWorks && !sortBySkills && (
               <Text testID="sort-location-hint" style={styles.sortHint}>Jobs in your preferred work locations are shown first.</Text>
             )}
+            {locationSortWorks && sortBySkills && (
+              <Text testID="sort-both-hint" style={styles.sortHint}>Jobs in your preferred work locations first, then by matched skills. No job is hidden.</Text>
+            )}
             {sortByLocation && preferredPlaces.length === 0 && (
-              <Text testID="sort-no-preferred" style={styles.sortNote}>Add your preferred work locations in Profile (NSRP Section II) to use this sort.</Text>
+              <Text testID="sort-no-preferred" style={styles.sortNote}>Add your preferred work locations in Profile (NSRP Section II) to sort by My locations.</Text>
             )}
             <Text style={styles.resultCount}>
               {jobs.length} {jobs.length === 1 ? 'job' : 'jobs'} found
@@ -171,7 +178,7 @@ export default function JobBrowse() {
                 <MetaPill label={item.job_type} />
                 {item.location && <MetaPill label={item.location} />}
                 {sortByLocation && !!item.location && matchesPreferred(item.location, preferredPlaces) && <MetaPill label="Preferred location" />}
-                {sortMode === 'skills' && Number(item.total_required_skills) > 0 && (
+                {sortBySkills && Number(item.total_required_skills) > 0 && (
                   <MetaPill label={`${Number(item.matched_count) || 0}/${item.total_required_skills} skills matched`} />
                 )}
               </View>
