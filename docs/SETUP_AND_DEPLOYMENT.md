@@ -543,17 +543,20 @@ If the change is in the `frontend` (the screens), also build and share a new APK
 
 **Database created before the normalization (December 2026).** The new backend stops at start with
 "Database ... is not normalized yet". Convert each database the server uses once, after a backup
-(`/opt/pesolink/backup.sh`), then restart:
+(`/opt/pesolink/backup.sh`). Stop the backend that uses the database first, so nobody saves while the
+answers are being moved (a save made during the move would be lost), then start it again:
 
 ```bash
+sudo systemctl stop pesolink-api
 cd /opt/pesolink/app/backend
 npm run migrate:normalize -- peso_link_cloud   # the DB_NAME from backend/.env
-sudo systemctl restart pesolink-api
+sudo systemctl start pesolink-api
 ```
 
 It moves the data without changing any value, checks every moved value and the row counts, and removes
 nothing if a check fails ("STOPPED: ..."). Running it again is safe. A second backend on its own database
-(for example a tryout copy) needs the same step for its database before that service is restarted.
+(for example a tryout copy) needs the same steps for its database: stop that service, migrate its
+database, start it. Never migrate a database while a backend running the older code still uses it.
 
 ### Restore a backup
 
