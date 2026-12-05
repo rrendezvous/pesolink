@@ -4,13 +4,16 @@
 const express = require('express');
 const db = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { categoryId } = require('../services/skillCategories');
 
 const router = express.Router();
 
 // GET /api/skills - all skills (any authenticated user)
 router.get('/skills', authenticate, async (req, res) => {
   try {
-    const [skills] = await db.query('SELECT * FROM skills ORDER BY category, skill_name');
+    const [skills] = await db.query(`SELECT s.id, s.skill_name, sc.name AS category, s.created_at
+       FROM skills s LEFT JOIN skill_categories sc ON sc.id = s.category_id
+       ORDER BY sc.name, s.skill_name`);
     res.json({ skills });
   } catch (err) {
     console.error('[Skills GET]', err);
@@ -25,8 +28,8 @@ router.post('/skills', authenticate, requireRole('admin'), async (req, res) => {
   if (!name) return res.status(400).json({ error: 'skill_name required' });
   try {
     const [result] = await db.query(
-      'INSERT INTO skills (skill_name, category) VALUES (?, ?)',
-      [name, category || 'general']
+      'INSERT INTO skills (skill_name, category_id) VALUES (?, ?)',
+      [name, await categoryId(db, category || 'general')]
     );
     res.status(201).json({ message: 'Skill added', id: result.insertId });
   } catch (err) {

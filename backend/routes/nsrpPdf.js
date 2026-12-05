@@ -13,6 +13,7 @@ const express = require('express');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const db = require('../db');
+const { attachNsrp } = require('../services/nsrpStore');
 const { authenticate } = require('../middleware/auth');
 const { buildNsrpPdf } = require('../services/nsrpPdf');
 
@@ -84,6 +85,7 @@ router.get('/file/:code', async (req, res) => {
     const [rows] = await db.query('SELECT * FROM job_seekers WHERE id = ?', [claim.js]);
     const row = rows[0];
     if (!row) return fail(res, 404, 'Job seeker not found.');
+    await attachNsrp(db, row);
     const allowed = (user.role === 'job_seeker' && row.user_id === user.id) || user.role === 'admin';
     if (!allowed) return fail(res, 403, 'This account can no longer download the form.');
 

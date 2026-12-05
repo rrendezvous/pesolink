@@ -9,6 +9,7 @@
 // All 17 boxes have a skill in the list (Painter/Artist added 2026-12-01). The "Others" text is free text, so it does not count.
 // Same table in the app: frontend/src/utils/skills.ts (SECTION8_TO_SKILL).
 // ============================================================
+const { loadNsrpFullMany } = require('./nsrpStore');
 
 const SECTION8_TO_SKILL = {
   'Auto Mechanic': 'Automotive Servicing',
@@ -66,8 +67,8 @@ async function seekerSkillsForMatching(queryable, jobSeekerIds) {
   if (!ids.length) return result;
 
   const [picked] = await queryable.query(
-    `SELECT jss.job_seeker_id, s.id, s.skill_name, s.category, jss.proficiency_level
-     FROM job_seeker_skills jss JOIN skills s ON s.id = jss.skill_id
+    `SELECT jss.job_seeker_id, s.id, s.skill_name, sc.name AS category, jss.proficiency_level
+     FROM job_seeker_skills jss JOIN skills s ON s.id = jss.skill_id LEFT JOIN skill_categories sc ON sc.id = s.category_id
      WHERE jss.job_seeker_id IN (?)`,
     [ids],
   );
@@ -77,11 +78,12 @@ async function seekerSkillsForMatching(queryable, jobSeekerIds) {
     });
   }
 
-  const [profiles] = await queryable.query('SELECT id, nsrp_full_data FROM job_seekers WHERE id IN (?)', [ids]);
-  const ticksBySeeker = new Map(profiles.map((p) => [p.id, section8Ticks(p.nsrp_full_data)]));
+  const fulls = await loadNsrpFullMany(queryable, ids);
+  const ticksBySeeker = new Map([...fulls].map(([id, full]) => [id, section8Ticks(full)]));
   const wanted = [...new Set([...ticksBySeeker.values()].flat().map((item) => SECTION8_TO_SKILL[item]).filter(Boolean))];
   if (!wanted.length) return result;
-  const [catalog] = await queryable.query('SELECT id, skill_name, category FROM skills WHERE skill_name IN (?)', [wanted]);
+  const [catalog] = await queryable.query(`SELECT s.id, s.skill_name, sc.name AS category FROM skills s
+     LEFT JOIN skill_categories sc ON sc.id = s.category_id WHERE s.skill_name IN (?)`, [wanted]);
   const byName = new Map(catalog.map((s) => [s.skill_name, s]));
 
   for (const [seekerId, ticks] of ticksBySeeker) {

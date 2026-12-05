@@ -3,6 +3,7 @@
 // ============================================================
 const express = require('express');
 const db = require('../db');
+const { attachNsrp } = require('../services/nsrpStore');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { validateReferralReadiness, refreshProfileCompleted } = require('../services/nsrpProfileValidation');
 const { NSRP_STATUS_LABELS, notifyAdminsOfSubmission, lockJobSeeker } = require('../services/nsrpReview');
@@ -33,11 +34,12 @@ router.get('/profile', async (req, res) => {
       return res.status(404).json({ error: 'Profile not found' });
     }
     const profile = profileRows[0];
+    await attachNsrp(db, profile);
 
     const [skills] = await db.query(
-      `SELECT s.id, s.skill_name, s.category, jss.proficiency_level
+      `SELECT s.id, s.skill_name, sc.name AS category, jss.proficiency_level
        FROM job_seeker_skills jss
-       JOIN skills s ON s.id = jss.skill_id
+       JOIN skills s ON s.id = jss.skill_id LEFT JOIN skill_categories sc ON sc.id = s.category_id
        WHERE jss.job_seeker_id = ?`,
       [profile.id]
     );
@@ -67,6 +69,7 @@ router.post('/profile', async (req, res) => {
     await conn.commit();
 
     const [updated] = await db.query('SELECT * FROM job_seekers WHERE id = ?', [jsId]);
+    await attachNsrp(db, updated);
     res.json({
       message: 'Profile updated',
       profile: updated[0],

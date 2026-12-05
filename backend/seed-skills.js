@@ -9,6 +9,7 @@
 //   node seed-skills.js
 // ============================================================
 
+const { categoryId } = require('./services/skillCategories');
 const NSRP_SECTION_VIII_CATEGORY = 'NSRP Section VIII-related skills';
 
 const SKILLS = [
@@ -108,11 +109,17 @@ const SKILLS = [
 ];
 
 async function syncSkills(db) {
+  // New categories are listed in the same order as migrate-normalize.js: the Section VIII-related group first,
+  // then by name. Categories already stored keep their place.
+  const names = [...new Set(SKILLS.map(([, category]) => category))].sort((a, b) => a.localeCompare(b));
+  for (const category of [NSRP_SECTION_VIII_CATEGORY, ...names.filter((n) => n !== NSRP_SECTION_VIII_CATEGORY)]) {
+    await categoryId(db, category);
+  }
   for (const [name, category] of SKILLS) {
     await db.query(
-      `INSERT INTO skills (skill_name, category) VALUES (?, ?)
-       ON DUPLICATE KEY UPDATE category = VALUES(category)`,
-      [name, category]
+      `INSERT INTO skills (skill_name, category_id) VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE category_id = VALUES(category_id)`,
+      [name, await categoryId(db, category)]
     );
   }
 }

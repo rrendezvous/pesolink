@@ -70,11 +70,24 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Internal server error' });
 });
 
-// Keep older databases compatible with the per-job PESO referral workflow fields.
-require('./migrate-referral-workflow').ensureReferralWorkflowColumns()
-  // Keep the skills list current (adds new skills, keeps existing IDs).
-  .then(() => require('./seed-skills').syncSkills(require('./db')))
-  .catch((err) => console.error('[Migration] Referral workflow columns check failed:', err.message));
+// The database must be normalized first (npm run migrate:normalize -- <database>). Without it, stop with a clear
+// message before anything else touches the database or the server accepts requests.
+async function checkNormalized() {
+  const db = require('./db');
+  try {
+    const [[check]] = await db.query(`SELECT
+      (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('skill_categories', 'job_seeker_nsrp_details')) AS new_tables,
+      (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'job_seekers' AND COLUMN_NAME = 'nsrp_full_data') AS old_column`);
+    if (Number(check.new_tables) === 2 && Number(check.old_column) === 0) return;
+  } catch (err) {
+    // Database not reachable yet: same as before, start anyway (requests fail until MySQL is back).
+    console.error('[Startup] Normalization check failed:', err.message);
+    return;
+  }
+  console.error(`[Startup] Database ${process.env.DB_NAME} is not normalized yet. Back it up, then run:`);
+  console.error(`[Startup]   npm run migrate:normalize -- ${process.env.DB_NAME}`);
+  process.exit(1);
+}
 
 // Express 4 does not catch errors from async route code outside a try block (e.g. db.getConnection()
 // while MySQL is briefly unavailable). Log them instead of letting Node stop the whole server.
@@ -82,10 +95,18 @@ process.on('unhandledRejection', (err) => {
   console.error('[Unhandled Rejection]', err && err.message ? err.message : err);
 });
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`[Server] PESO-Link MisOr backend running on http://0.0.0.0:${PORT}`);
-  console.log(`[Server] Health: http://localhost:${PORT}/api/health`);
-});
+checkNormalized().then(() => {
+  // Keep older databases compatible with the per-job PESO referral workflow fields.
+  require('./migrate-referral-workflow').ensureReferralWorkflowColumns()
+    // Keep the skills list current (adds new skills, keeps existing IDs).
+    .then(() => require('./seed-skills').syncSkills(require('./db')))
+    .catch((err) => console.error('[Migration] Referral workflow columns check failed:', err.message));
 
-// Optional second reader for handwritten NSRP answers (see services/ocrHelper.js and ocr-helper/README.md).
-require('./services/ocrHelper').startLocalHelper();
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`[Server] PESO-Link MisOr backend running on http://0.0.0.0:${PORT}`);
+    console.log(`[Server] Health: http://localhost:${PORT}/api/health`);
+  });
+
+  // Optional second reader for handwritten NSRP answers (see services/ocrHelper.js and ocr-helper/README.md).
+  require('./services/ocrHelper').startLocalHelper();
+});

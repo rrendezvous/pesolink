@@ -1,6 +1,7 @@
 'use strict';
 
 const { syncNsrpStatusAfterEdit } = require('./nsrpReview');
+const { attachNsrp } = require('./nsrpStore');
 
 function parseFullData(value) {
   if (!value) return {};
@@ -71,6 +72,7 @@ function validateReferralReadiness(profile = {}, options = {}) {
 async function refreshProfileCompleted(queryable, jobSeekerId, before = null) {
   const [rows] = await queryable.query('SELECT * FROM job_seekers WHERE id = ?', [jobSeekerId]);
   if (rows.length === 0) return null;
+  await attachNsrp(queryable, rows);
   const [[skillCountRow]] = await queryable.query(
     'SELECT COUNT(*) AS count FROM job_seeker_skills WHERE job_seeker_id = ?',
     [jobSeekerId]

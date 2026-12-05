@@ -5,6 +5,7 @@ const express = require('express');
 const { preferredLocations } = require('../services/preferredLocations');
 const { seekerSkillsForMatching } = require('../services/section8Skills');
 const db = require('../db');
+const { loadNsrpFullMany } = require('../services/nsrpStore');
 const { isValidEmail, INVALID_EMAIL_MESSAGE } = require('../services/email');
 const { authenticate, requireRole } = require('../middleware/auth');
 const {
@@ -414,7 +415,7 @@ router.get('/jobs/:id/applicants', async (req, res) => {
               js.id AS job_seeker_id, js.first_name, js.middle_name, js.last_name,
               js.contact_number, js.city, js.province, js.education_level, js.course,
               js.years_of_experience, js.employment_status, js.preferred_occupation,
-              js.profile_completed, js.nsrp_status, js.nsrp_full_data,
+              js.profile_completed, js.nsrp_status,
               u.email
        FROM job_applications ja
        JOIN job_seekers js ON js.id = ja.job_seeker_id
@@ -425,9 +426,9 @@ router.get('/jobs/:id/applicants', async (req, res) => {
     );
 
     const [requiredSkills] = await db.query(
-      `SELECT s.id, s.skill_name, s.category, jrs.required_level, jrs.is_required
+      `SELECT s.id, s.skill_name, sc.name AS category, jrs.required_level, jrs.is_required
        FROM job_required_skills jrs
-       JOIN skills s ON s.id = jrs.skill_id
+       JOIN skills s ON s.id = jrs.skill_id LEFT JOIN skill_categories sc ON sc.id = s.category_id
        WHERE jrs.job_post_id = ?`,
       [req.params.id]
     );
@@ -435,8 +436,10 @@ router.get('/jobs/:id/applicants', async (req, res) => {
     const applicantIds = applicants.map((applicant) => applicant.job_seeker_id);
     // Skills picked from the skills list + skills from ticked NSRP Section VIII boxes (services/section8Skills.js).
     const skillsBySeeker = await seekerSkillsForMatching(db, applicantIds);
+    const nsrpBySeeker = await loadNsrpFullMany(db, applicantIds);
 
-    const applicantsWithComparison = applicants.map(({ nsrp_full_data: nsrpFullData, ...applicant }) => {
+    const applicantsWithComparison = applicants.map((applicant) => {
+      const nsrpFullData = nsrpBySeeker.get(applicant.job_seeker_id);
       const applicantSkills = skillsBySeeker.get(applicant.job_seeker_id) || [];
       return {
         ...applicant,

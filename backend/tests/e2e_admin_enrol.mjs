@@ -8,6 +8,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const require = createRequire(import.meta.url);
+const { attachNsrp } = require('../services/nsrpStore');
 const backendDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 require('dotenv').config({ path: path.join(backendDir, '.env') });
 const mysql = require('mysql2/promise');
@@ -40,7 +41,10 @@ const conn = await mysql.createConnection({
   dateStrings: ['DATE'], // same as the app (db.js): DATE columns as 'YYYY-MM-DD'
 });
 const asObj = (v) => (typeof v === 'string' ? JSON.parse(v || '{}') : (v || {}));
-const row = async (id) => (await conn.query('SELECT js.*, u.email, u.account_status FROM job_seekers js JOIN users u ON u.id = js.user_id WHERE js.id = ?', [id]))[0][0];
+const row = async (id) => {
+  const r = (await conn.query('SELECT js.*, u.email, u.account_status FROM job_seekers js JOIN users u ON u.id = js.user_id WHERE js.id = ?', [id]))[0][0];
+  return r ? attachNsrp(conn, r) : r;
+};
 
 const adminT = (await login('admin@peso.gov.ph', 'Admin@123')).data.token;
 const empT = (await login('hr@techcorp.ph', 'Test@123')).data.token;

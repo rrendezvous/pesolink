@@ -6,6 +6,7 @@
 const { normalizeNsrpProfile, toBlockLetters, dateOfBirthError } = require('./nsrpForm');
 const { lockJobSeeker, fingerprintsBeforeEdit } = require('./nsrpReview');
 const { refreshProfileCompleted } = require('./nsrpProfileValidation');
+const { saveNsrpFull } = require('./nsrpStore');
 
 /** Profile form body -> the saved fields (block letters, summaries filled) and a date-of-birth problem, if any. */
 function readProfileBody(body) {
@@ -25,7 +26,7 @@ async function saveProfileFields(conn, jobSeekerId, f) {
        first_name=?, middle_name=?, last_name=?, date_of_birth=?, gender=?,
        civil_status=?, contact_number=?, address=?, city=?, province=?,
        education_level=?, course=?, years_of_experience=?, employment_status=?,
-       preferred_occupation=?, nsrp_full_data=?
+       preferred_occupation=?
      WHERE id=?`,
     [
       f.first_name || null,
@@ -43,10 +44,11 @@ async function saveProfileFields(conn, jobSeekerId, f) {
       f.years_of_experience || 0,
       f.employment_status || null,
       f.preferred_occupation || null,
-      f.nsrp_full_data ? JSON.stringify(f.nsrp_full_data) : null,
       jobSeekerId,
     ]
   );
+  // The NSRP Form 1 answers are saved in their own tables (services/nsrpStore.js).
+  await saveNsrpFull(conn, jobSeekerId, f.nsrp_full_data || null);
   // "Profile complete" means all required NSRP fields are filled - the gate for submitting the NSRP to PESO.
   return refreshProfileCompleted(conn, jobSeekerId, before);
 }
@@ -71,9 +73,9 @@ async function replaceSkills(conn, jobSeekerId, skills) {
 /** The saved skills of a job seeker (same shape as GET /api/job-seeker/profile). */
 async function savedSkills(queryable, jobSeekerId) {
   const [rows] = await queryable.query(
-    `SELECT s.id, s.skill_name, s.category, jss.proficiency_level
+    `SELECT s.id, s.skill_name, sc.name AS category, jss.proficiency_level
      FROM job_seeker_skills jss
-     JOIN skills s ON s.id = jss.skill_id
+     JOIN skills s ON s.id = jss.skill_id LEFT JOIN skill_categories sc ON sc.id = s.category_id
      WHERE jss.job_seeker_id = ?`,
     [jobSeekerId]
   );
