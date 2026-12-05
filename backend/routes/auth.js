@@ -5,6 +5,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const db = require('../db');
+const { attachNsrp } = require('../services/nsrpStore');
 const { isValidEmail, INVALID_EMAIL_MESSAGE } = require('../services/email');
 const { authenticate } = require('../middleware/auth');
 
@@ -164,6 +165,7 @@ router.get('/me', authenticate, async (req, res) => {
 
     if (user.role === 'job_seeker') {
       const [js] = await db.query('SELECT * FROM job_seekers WHERE user_id = ?', [user.id]);
+      await attachNsrp(db, js);
       profile = js[0] || null;
     } else if (user.role === 'employer') {
       const [emp] = await db.query('SELECT * FROM employers WHERE user_id = ?', [user.id]);

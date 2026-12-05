@@ -12,8 +12,9 @@
     "migrate:referral": "node migrate-referral-status.js",
     "migrate:application-status": "node migrate-application-status.js",
     "migrate:referral-workflow": "node migrate-referral-workflow.js",
+    "migrate:normalize": "node migrate-normalize.js",
     "reset-demo": "node scripts/reset-demo-db.js",
-    "test:e2e": "node scripts/reset-demo-db.js && node tests/e2e_nsrp.mjs && node scripts/reset-demo-db.js && node tests/e2e_objective_a.mjs && node scripts/reset-demo-db.js && node tests/e2e_nsrp_form.mjs && node scripts/reset-demo-db.js && node tests/e2e_block_letters.mjs && node scripts/reset-demo-db.js && node tests/e2e_ocr.mjs && node scripts/reset-demo-db.js && node tests/e2e_nsrp_pdf.mjs && node scripts/reset-demo-db.js && node tests/e2e_panel_revisions.mjs && node scripts/reset-demo-db.js && node tests/e2e_reports.mjs && node scripts/reset-demo-db.js && node tests/e2e_admin_enrol.mjs",
+    "test:e2e": "node scripts/reset-demo-db.js && node tests/e2e_nsrp.mjs && node scripts/reset-demo-db.js && node tests/e2e_objective_a.mjs && node scripts/reset-demo-db.js && node tests/e2e_nsrp_form.mjs && node scripts/reset-demo-db.js && node tests/e2e_block_letters.mjs && node scripts/reset-demo-db.js && node tests/e2e_ocr.mjs && node scripts/reset-demo-db.js && node tests/e2e_nsrp_pdf.mjs && node scripts/reset-demo-db.js && node tests/e2e_panel_revisions.mjs && node scripts/reset-demo-db.js && node tests/e2e_reports.mjs && node scripts/reset-demo-db.js && node tests/e2e_admin_enrol.mjs && node scripts/reset-demo-db.js && node tests/e2e_normalize.mjs",
     "ocr:setup": "node scripts/ocr-helper.js setup",
     "ocr:helper": "node scripts/ocr-helper.js start"
   },

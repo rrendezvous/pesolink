@@ -17,10 +17,7 @@ async function columnExists(columnName) {
 
 async function run() {
   const migrations = [
-    {
-      column: 'nsrp_full_data',
-      sql: 'ALTER TABLE job_seekers ADD COLUMN nsrp_full_data JSON AFTER preferred_occupation',
-    },
+    // (nsrp_full_data is no longer a column: since the normalization the NSRP answers have their own tables.)
     {
       column: 'referral_status',
       sql: "ALTER TABLE job_seekers ADD COLUMN referral_status ENUM('draft', 'submitted', 'needs_revision', 'referral_ready') DEFAULT 'draft' AFTER profile_completed",

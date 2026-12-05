@@ -20,6 +20,7 @@ const { validateReferralReadiness, refreshProfileCompleted } = require('../servi
 const { NSRP_STATUS_LABELS, lockJobSeeker, notifyAdminsOfSubmission } = require('../services/nsrpReview');
 const { dateOfBirthError } = require('../services/nsrpForm');
 const { readProfileBody, saveProfileFields, replaceSkills, savedSkills } = require('../services/nsrpSave');
+const { attachNsrp, saveNsrpFull } = require('../services/nsrpStore');
 
 const router = express.Router();
 router.use(authenticate, requireRole('admin'));
@@ -83,10 +84,11 @@ router.post('/enrol', async (req, res) => {
       [cleanEmail, passwordHash]
     );
     const [seeker] = await conn.query(
-      `INSERT INTO job_seekers (user_id, first_name, middle_name, last_name, date_of_birth, nsrp_full_data)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [user.insertId, firstName, middleName || null, lastName, dob, suffix ? JSON.stringify({ suffix }) : null]
+      `INSERT INTO job_seekers (user_id, first_name, middle_name, last_name, date_of_birth)
+       VALUES (?, ?, ?, ?, ?)`,
+      [user.insertId, firstName, middleName || null, lastName, dob]
     );
+    if (suffix) await saveNsrpFull(conn, seeker.insertId, { suffix }, { touch: false });
     await conn.query(
       `INSERT INTO notifications (user_id, title, message, type)
        VALUES (?, ?, ?, 'account_created')`,
@@ -152,6 +154,7 @@ router.get('/:jobSeekerId', async (req, res) => {
     );
     if (!rows.length) return res.status(404).json({ error: 'Job seeker not found' });
     const profile = rows[0];
+    await attachNsrp(db, profile);
     const skills = await savedSkills(db, id);
     res.json({
       profile,
@@ -180,6 +183,7 @@ router.post('/:jobSeekerId/profile', async (req, res) => {
     const requirements = await saveProfileFields(conn, id, fields);
     await conn.commit();
     const [updated] = await db.query('SELECT * FROM job_seekers WHERE id = ?', [id]);
+    await attachNsrp(db, updated);
     res.json({ message: 'Profile updated', profile: updated[0], referral_requirements: requirements });
   } catch (err) {
     if (conn) await conn.rollback();

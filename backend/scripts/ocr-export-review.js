@@ -10,6 +10,7 @@
 const fs = require('fs');
 const mysql = require('mysql2/promise');
 require('dotenv').config();
+const { attachNsrp } = require('../services/nsrpStore');
 
 const email = String(process.argv[2] || '').trim().toLowerCase();
 if (!email) {
@@ -34,6 +35,7 @@ if (process.env.DB_NAME === 'peso_link_misor') {
     'SELECT js.* FROM job_seekers js JOIN users u ON u.id = js.user_id WHERE LOWER(u.email) = ?',
     [email],
   );
+  await attachNsrp(conn, seekers); // NSRP answers are in their own tables since the normalization
   if (!seekers.length) {
     console.error(`No job seeker account with email ${email} in ${process.env.DB_NAME}.`);
     await conn.end();

@@ -12,6 +12,7 @@ const nsrpOcr = require('../services/nsrpOcr');
 const { refreshProfileCompleted } = require('../services/nsrpProfileValidation');
 const { lockJobSeeker, fingerprintsBeforeEdit } = require('../services/nsrpReview');
 const { normalizeNsrpProfile, toBlockLetters, dateOfBirthError } = require('../services/nsrpForm');
+const { attachNsrp, saveNsrpFull } = require('../services/nsrpStore');
 
 const router = express.Router();
 router.use(authenticate, requireRole('job_seeker'));
@@ -271,6 +272,7 @@ router.post('/confirm', async (req, res) => {
     const before = await fingerprintsBeforeEdit(conn, jsId);
     const [currentRows] = await conn.query('SELECT * FROM job_seekers WHERE id = ?', [jsId]);
     const current = currentRows[0];
+    await attachNsrp(conn, current);
     let currentFull = current.nsrp_full_data || {};
     if (typeof currentFull === 'string') {
       try { currentFull = JSON.parse(currentFull); } catch { currentFull = {}; }
@@ -303,13 +305,14 @@ router.post('/confirm', async (req, res) => {
          first_name=?, middle_name=?, last_name=?, date_of_birth=?, gender=?,
          civil_status=?, contact_number=?, address=?, city=?, province=?,
          education_level=?, course=?, years_of_experience=?, employment_status=?,
-         preferred_occupation=?, nsrp_full_data=?
+         preferred_occupation=?
        WHERE id=?`,
       [
         ...BASE.map((k) => (k === 'years_of_experience' ? (d[k] || 0) : (d[k] || null))),
-        JSON.stringify(d.nsrp_full_data), jsId,
+        jsId,
       ],
     );
+    await saveNsrpFull(conn, jsId, d.nsrp_full_data);
     const requirements = await refreshProfileCompleted(conn, jsId, before);
 
     // Mark every page scanned into this review as confirmed (only the job seeker's own uploads).

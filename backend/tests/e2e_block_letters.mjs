@@ -7,6 +7,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const require = createRequire(import.meta.url);
+const { attachNsrp, saveNsrpFull } = require('../services/nsrpStore');
 const backendDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 require('dotenv').config({ path: path.join(backendDir, '.env') });
 const mysql = require('mysql2/promise');
@@ -48,6 +49,7 @@ const seekerId = async (email) => (await conn.query(
 async function makeLegacyVerified(email, version = 2) {
   const id = await seekerId(email);
   const [[row]] = await conn.query('SELECT * FROM job_seekers WHERE id = ?', [id]);
+  await attachNsrp(conn, row);
   const f = typeof row.nsrp_full_data === 'string' ? JSON.parse(row.nsrp_full_data) : (row.nsrp_full_data || {});
   const title = (s) => String(s || '').toLowerCase().replace(/(^|[\s,.(/-])([a-zñ])/g, (m, a, b) => a + b.toUpperCase());
   f.religion = title(f.religion);
@@ -55,9 +57,10 @@ async function makeLegacyVerified(email, version = 2) {
   f.height = '157 cm';
   if (f.education?.secondary?.school) f.education.secondary.school = title(f.education.secondary.school);
   await conn.query(
-    "UPDATE job_seekers SET first_name = ?, last_name = ?, city = ?, nsrp_full_data = ?, nsrp_status = 'verified' WHERE id = ?",
-    [title(row.first_name), title(row.last_name), title(row.city), JSON.stringify(f), id],
+    "UPDATE job_seekers SET first_name = ?, last_name = ?, city = ?, nsrp_status = 'verified' WHERE id = ?",
+    [title(row.first_name), title(row.last_name), title(row.city), id],
   );
+  await saveNsrpFull(conn, id, f);
   const oldHash = await nsrpFingerprint(conn, id, version);
   await conn.query('UPDATE job_seekers SET nsrp_reviewed_hash = ? WHERE id = ?', [oldHash, id]);
   const [[legacy]] = await conn.query('SELECT first_name, city, nsrp_reviewed_hash FROM job_seekers WHERE id = ?', [id]);

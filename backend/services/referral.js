@@ -142,8 +142,8 @@ const { seekerSkillsForMatching } = require('./section8Skills');
 
 async function getSkillComparison(queryable, jobPostId, jobSeekerId) {
   const [requiredSkills] = await queryable.query(
-    `SELECT s.id, s.skill_name, s.category
-     FROM job_required_skills jrs JOIN skills s ON s.id = jrs.skill_id
+    `SELECT s.id, s.skill_name, sc.name AS category
+     FROM job_required_skills jrs JOIN skills s ON s.id = jrs.skill_id LEFT JOIN skill_categories sc ON sc.id = s.category_id
      WHERE jrs.job_post_id = ? ORDER BY s.skill_name`,
     [jobPostId]
   );

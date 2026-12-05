@@ -8,6 +8,7 @@ const db = require('./db');
 const { syncSkills } = require('./seed-skills');
 const { nsrpFingerprint } = require('./services/nsrpReview');
 const { normalizeNsrpProfile, toBlockLetters } = require('./services/nsrpForm');
+const { saveNsrpFull } = require('./services/nsrpStore');
 
 // Fill in the NSRP extended fields that are not stored as job_seekers columns.
 function nsrpData(overrides) {
@@ -192,15 +193,16 @@ async function run() {
       `INSERT INTO job_seekers
         (user_id, first_name, middle_name, last_name, date_of_birth, gender, civil_status,
          contact_number, address, city, province, education_level, course,
-         years_of_experience, employment_status, preferred_occupation, nsrp_full_data, profile_completed)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
+         years_of_experience, employment_status, preferred_occupation, profile_completed)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
       [
         userRes.insertId, s.first_name, s.middle_name, s.last_name, s.date_of_birth,
         s.gender, s.civil_status, s.contact_number, s.address, s.city, s.province,
         s.education_level, s.course, s.years_of_experience, s.employment_status,
-        s.preferred_occupation, JSON.stringify(s.nsrp_full_data),
+        s.preferred_occupation,
       ]
     );
+    await saveNsrpFull(db, jsRes.insertId, s.nsrp_full_data, { touch: false });
     for (const skillName of s.skills) {
       const sid = skillByName[skillName];
       if (sid) {

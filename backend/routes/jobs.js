@@ -90,9 +90,9 @@ router.get('/:id', authenticate, async (req, res) => {
     job.accepting_applications = Boolean(job.accepting_applications);
 
     const [skills] = await db.query(
-      `SELECT s.id, s.skill_name, s.category, jrs.required_level, jrs.is_required
+      `SELECT s.id, s.skill_name, sc.name AS category, jrs.required_level, jrs.is_required
        FROM job_required_skills jrs
-       JOIN skills s ON s.id = jrs.skill_id
+       JOIN skills s ON s.id = jrs.skill_id LEFT JOIN skill_categories sc ON sc.id = s.category_id
        WHERE jrs.job_post_id = ?`,
       [req.params.id]
     );

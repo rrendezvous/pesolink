@@ -8,6 +8,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const require = createRequire(import.meta.url);
+const { loadNsrpFull, saveNsrpFull } = require('../services/nsrpStore');
 const backendDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 require('dotenv').config({ path: path.join(backendDir, '.env') });
 const mysql = require('mysql2/promise');
@@ -85,8 +86,7 @@ check('preferred local locations are a list', Array.isArray(a?.preferred_local_l
 check('preferred overseas locations are a list', Array.isArray(a?.preferred_overseas_locations));
 check('preferred work location answer is included', typeof a?.preferred_work_location === 'string');
 check('the whole NSRP form is NOT sent to the employer', !('nsrp_full_data' in (a || {})));
-const [[row]] = await conn.query('SELECT nsrp_full_data FROM job_seekers WHERE id = ?', [maria]);
-const full = typeof row.nsrp_full_data === 'string' ? JSON.parse(row.nsrp_full_data) : row.nsrp_full_data;
+const full = await loadNsrpFull(conn, maria);
 check('locations match the saved NSRP Section II', JSON.stringify(a.preferred_local_locations) === JSON.stringify((full.local_location_list || []).map((v) => String(v).trim()).filter(Boolean)));
 
 console.log('\n=== Job list: matched skill counts (for "Most matched skills first") ===');
@@ -175,9 +175,9 @@ console.log('\n=== NSRP Section VIII ticks count for skill matching ===');
   await saveFull({ other_skills_checked: [], other_skills_acquired: '' });
   check('unticking removes it: 0 matched', (await match()).matched_count === 0);
   const rico = await seekerId(email);
-  await conn.query('UPDATE job_seekers SET nsrp_full_data = ? WHERE id = ?', [JSON.stringify({ other_skills_acquired: 'Driver\nTailoring' }), rico]);
+  await saveNsrpFull(conn, rico, { other_skills_acquired: 'Driver\nTailoring' });
   check('older profiles (summary text only) count the same way: 2 matched', (await match()).matched_count === 2);
-  await conn.query('UPDATE job_seekers SET nsrp_full_data = ? WHERE id = ?', [JSON.stringify({ other_skills_acquired: 'Computer Literate\nOthers: screwdriver repair and tailoring of bags' }), rico]);
+  await saveNsrpFull(conn, rico, { other_skills_acquired: 'Computer Literate\nOthers: screwdriver repair and tailoring of bags' });
   check('free text in an older summary never counts (screwdriver / tailoring inside Others): 0 matched', (await match()).matched_count === 0);
   const adminView = (await call('GET', `/admin/job-seekers/${rico}/profile`, adminT)).data;
   const adminSkills = adminView?.skills || adminView?.profile?.skills || [];

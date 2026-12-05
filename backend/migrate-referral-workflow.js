@@ -81,11 +81,7 @@ const COLUMNS = [
     column: 'nsrp_certified_at',
     sql: 'ALTER TABLE job_seekers ADD COLUMN nsrp_certified_at TIMESTAMP NULL AFTER nsrp_submitted_at',
   },
-  {
-    table: 'job_seekers',
-    column: 'peso_assessment',
-    sql: 'ALTER TABLE job_seekers ADD COLUMN peso_assessment JSON NULL AFTER nsrp_reviewed_hash',
-  },
+  // (peso_assessment is no longer a column: since the normalization it is the peso_assessments table.)
   {
     table: 'job_posts',
     column: 'application_email',

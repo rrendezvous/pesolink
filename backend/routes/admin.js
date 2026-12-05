@@ -7,6 +7,7 @@ const db = require('../db');
 const { isValidEmail, INVALID_EMAIL_MESSAGE } = require('../services/email');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { validateReferralReadiness, refreshProfileCompleted, parseFullData } = require('../services/nsrpProfileValidation');
+const { attachNsrp, savePesoAssessment } = require('../services/nsrpStore');
 const {
   notify, closeJobRecords, closeActiveApplications, buildSkillComparison,
 } = require('../services/referral');
@@ -336,6 +337,7 @@ router.get('/job-seekers', async (req, res) => {
        FROM job_seekers js JOIN users u ON u.id = js.user_id
        ORDER BY FIELD(js.nsrp_status, 'for_review', 'submitted') DESC, js.nsrp_submitted_at ASC, js.created_at DESC`
     );
+    await attachNsrp(db, seekers);
     res.json({ job_seekers: seekers });
   } catch (err) {
     console.error('[Admin Seekers]', err);
@@ -364,6 +366,7 @@ router.get('/job-seekers/:id/profile', async (req, res) => {
       return res.status(404).json({ error: 'Job seeker not found' });
     }
     const profile = rows[0];
+    await attachNsrp(conn, profile);
     profile.nsrp_full_data = parseFullData(profile.nsrp_full_data);
 
     // Skills used for matching: picked from the skills list + from ticked NSRP Section VIII boxes.
@@ -476,15 +479,12 @@ router.put('/job-seekers/:id/nsrp-status', async (req, res) => {
     if (next === 'verified' && assessment && typeof assessment === 'object') {
       const programs = (Array.isArray(assessment.programs) ? assessment.programs : [])
         .filter((p) => PESO_PROGRAMS.includes(p));
-      await conn.query('UPDATE job_seekers SET peso_assessment = ? WHERE id = ?', [
-        JSON.stringify({
-          programs,
-          other: String(assessment.other || '').trim() || null,
-          assessed_by: req.user.email,
-          assessed_at: new Date().toISOString(),
-        }),
-        seeker.id,
-      ]);
+      await savePesoAssessment(conn, seeker.id, {
+        programs,
+        other: String(assessment.other || '').trim() || null,
+        assessed_by: req.user.email,
+        assessed_at: new Date().toISOString(),
+      });
     }
 
     const message = {
@@ -691,13 +691,14 @@ router.get('/applications/:id', async (req, res) => {
       [application.job_seeker_id]
     );
     const profile = profiles[0];
+    await attachNsrp(db, profile);
     profile.nsrp_full_data = parseFullData(profile.nsrp_full_data);
 
     const skills = ((await seekerSkillsForMatching(db, [profile.id])).get(profile.id) || [])
       .sort((a, b) => String(a.category).localeCompare(String(b.category)) || a.skill_name.localeCompare(b.skill_name));
     const [requiredSkills] = await db.query(
-      `SELECT s.id, s.skill_name, s.category
-       FROM job_required_skills jrs JOIN skills s ON s.id = jrs.skill_id
+      `SELECT s.id, s.skill_name, sc.name AS category
+       FROM job_required_skills jrs JOIN skills s ON s.id = jrs.skill_id LEFT JOIN skill_categories sc ON sc.id = s.category_id
        WHERE jrs.job_post_id = ?`,
       [application.job_post_id]
     );

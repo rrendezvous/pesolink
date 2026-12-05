@@ -10,6 +10,7 @@
 const crypto = require('crypto');
 const { notify } = require('./referral');
 const { DERIVED_COLUMNS, normalizeNsrpProfile, toBlockLetters } = require('./nsrpForm');
+const { attachNsrp } = require('./nsrpStore');
 
 const NSRP_STATUS_LABELS = {
   not_submitted: 'Not Submitted',
@@ -84,14 +85,21 @@ function withoutBlanks(value) {
 async function nsrpFingerprint(queryable, jobSeekerId, version = 3) {
   const [rows] = await queryable.query('SELECT * FROM job_seekers WHERE id = ?', [jobSeekerId]);
   if (rows.length === 0) return null;
-  let profile = rows[0];
-  if (version === 3) {
-    profile = normalizeNsrpProfile(toBlockLetters({ ...profile, nsrp_full_data: parseJson(profile.nsrp_full_data) || {} }));
-  }
+  await attachNsrp(queryable, rows);
   const [skills] = await queryable.query(
     'SELECT skill_id, proficiency_level FROM job_seeker_skills WHERE job_seeker_id = ? ORDER BY skill_id',
     [jobSeekerId]
   );
+  return fingerprintOf(rows[0], skills, version);
+}
+
+// The fingerprint of one profile row (with nsrp_full_data) and its skills rows; no database access.
+// (Also used by migrate-normalize.js to prove the fingerprints are the same before and after the move.)
+function fingerprintOf(row, skills, version = 3) {
+  let profile = row;
+  if (version === 3) {
+    profile = normalizeNsrpProfile(toBlockLetters({ ...profile, nsrp_full_data: parseJson(profile.nsrp_full_data) || {} }));
+  }
   const data = withoutBlanks({
     fields: Object.fromEntries(NSRP_COLUMNS
       .filter((column) => version === 1 || !DERIVED_COLUMNS.includes(column))
@@ -207,6 +215,7 @@ module.exports = {
   minSkillMatches,
   requiredMatchesFor,
   nsrpFingerprint,
+  fingerprintOf,
   fingerprintsBeforeEdit,
   reviewToken,
   lockJobSeeker,
