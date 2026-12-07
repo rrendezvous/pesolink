@@ -218,16 +218,12 @@ export default function Reports() {
 
             <Text style={styles.sectionTitle}>PESO Reports</Text>
             <Card style={styles.tableCard} testID="report-peso">
-              <Text style={styles.pesoIntro}>
-                In PESO Misamis Oriental&apos;s own format. The Excel file can be edited before printing.
-              </Text>
               <Row testID="peso-row-list" label="Job Applicants Registered and Referred"
                 total={peso.registered_referred.rows.length}
                 note={`${plural(peso.registered_referred.summary.registered.total, 'registered', 'registered')}, ${plural(peso.registered_referred.summary.referred.total, 'referred', 'referred')}`} />
-              <Row testID="peso-row-placed" label="Job Applicants Placed" total={peso.placed.summary.total}
-                note="Placed = Hired by the employer in PESO-Link" />
+              <Row testID="peso-row-placed" label="Job Applicants Placed" total={peso.placed.summary.total} />
               <Row testID="peso-row-lmi" label="Labor Market Information (LMI)" total={peso.lmi.vacancies_solicited.total}
-                note={`${plural(peso.lmi.vacancies_solicited.total, 'job vacancy', 'job vacancies')} solicited. Also has registered by sex and age group, and placed out of referred.`} last />
+                note={`${plural(peso.lmi.vacancies_solicited.total, 'job vacancy', 'job vacancies')} solicited`} last />
             </Card>
 
             <Text style={styles.sectionTitle}>Signatures on the reports</Text>
@@ -250,7 +246,6 @@ export default function Reports() {
                   <Input testID="noted-position" label="Position" value={signers.noted.position} onChangeText={(t) => setSigner('noted', 'position', t)} placeholder="Position" autoCapitalize="words" />
                 </View>
               </View>
-              <Text style={styles.signerNote}>Remembered on this device. Leave blank to sign on a line instead.</Text>
             </Card>
             <View style={styles.pesoButtons}>
               <Button testID="peso-download-xlsx" title="Download Excel" onPress={() => downloadPeso('xlsx')}
@@ -319,9 +314,7 @@ const styles = StyleSheet.create({
   rowLabel: { fontSize: FontSize.sm, fontWeight: '800', color: Colors.textDark },
   rowNum: { fontSize: FontSize.md, fontWeight: '900', color: Colors.primaryDark, fontVariant: ['tabular-nums'] },
   rowNote: { fontSize: FontSize.xs, color: Colors.gray, marginTop: 3, lineHeight: 16 },
-  pesoIntro: { fontSize: FontSize.xs, color: Colors.gray, lineHeight: 17, paddingTop: 6, paddingBottom: 4 },
   signerHead: { fontSize: FontSize.sm, fontWeight: '800', color: Colors.textDark, marginBottom: 4 },
-  signerNote: { fontSize: FontSize.xs, color: Colors.gray, lineHeight: 16 },
   pesoButtons: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md },
   pesoButton: { flex: 1 },
 });
