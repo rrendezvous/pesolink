@@ -5,13 +5,13 @@
 //   3. Labor Market Information (LMI) numbers  (registered by sex and age group, vacancies, placed)
 // Only what PESO-Link records is filled in. Not recorded (left out): Local / Overseas / Government split,
 // TUPAD and other programs, PESO's written analysis and activities.
-// Counting rules are the same as the SPRS report (services/sprsReport.js, docs/REPORTS_COUNTING_RULES.md):
+// Counting rules (docs/REPORTS_COUNTING_RULES.md):
 //   registered = job seeker account made in the period; referred = a PESO-Referred entry in the period;
 //   placed = an application still Hired whose latest Hired change is in the period. People are counted once.
 // Read-only: every query here is a SELECT.
 // ============================================================
 
-const { periodLabel } = require('./sprsReport');
+const { periodLabel } = require('./reportPeriod');
 
 const PH_OFFSET_SEC = 8 * 60 * 60;
 const num = (v) => Number(v || 0);
@@ -69,11 +69,11 @@ const PERSON_COLUMNS = `js.id, js.first_name, js.middle_name, js.last_name, d.su
   DATE_FORMAT(js.date_of_birth, '%Y-%m-%d') AS dob, js.gender, js.civil_status, js.city, js.province,
   js.education_level, js.years_of_experience, js.employment_status, js.preferred_occupation`;
 
-/** Builds the three reports for a checked period (from sprsReport.readPeriod). */
+/** Builds the three reports for a checked period (from reportPeriod.readPeriod). */
 async function buildPesoReports(queryable, period) {
   const range = [period.startSec, period.endSec];
 
-  // Registered in the period (deactivated accounts still count, as in the SPRS report)
+  // Registered in the period (deactivated accounts still count)
   const [registered] = await queryable.query(
     `SELECT ${PERSON_COLUMNS}
      FROM users u JOIN job_seekers js ON js.user_id = u.id
@@ -248,7 +248,6 @@ async function buildPesoReports(queryable, period) {
       'Placed = the employer marked the application Hired in PESO-Link (still Hired, Hired in this period).',
       'Skills column = the job seeker\'s Preferred Occupation from the NSRP form.',
       'Age is counted on the last day of the period.',
-      'Not recorded in PESO-Link (to be added by PESO): Local / Overseas / Government split, TUPAD and other programs, and the written analysis.',
     ],
   };
 }

@@ -1,7 +1,5 @@
 // ============================================================
-// PESO Admin reports (temporary format until PESO confirms its own): read-only
-//   GET  /api/admin/reports/sprs?from=YYYY-MM-DD&to=YYYY-MM-DD           the numbers (PESO Admin)
-//   POST /api/admin/reports/sprs/pdf-link?from=YYYY-MM-DD&to=YYYY-MM-DD  a download link (PESO Admin)
+// PESO Admin reports (PESO Misamis Oriental's own 3 reports): read-only
 //   GET  /api/admin/reports/peso?from=YYYY-MM-DD&to=YYYY-MM-DD           PESO's own reports: lists + numbers
 //   POST /api/admin/reports/peso/link?from=...&to=...&format=xlsx|pdf    a download link; body: { prepared:
 //        { name, position }, noted: { name, position } } (the signature names, typed on the Reports screen)
@@ -16,8 +14,7 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const db = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
-const { readPeriod, buildSprsReport } = require('../services/sprsReport');
-const { buildReportPdf, reportFileName } = require('../services/reportPdf');
+const { readPeriod } = require('../services/reportPeriod');
 const { buildPesoReports } = require('../services/pesoReports');
 const { buildPesoReportXlsx, pesoReportFileName } = require('../services/pesoReportXlsx');
 const { buildPesoReportPdf } = require('../services/pesoReportPdf');
@@ -47,8 +44,10 @@ router.get('/file/:code', async (req, res) => {
   try {
     claim = jwt.verify(req.params.code, downloadKey(), { audience: AUDIENCE, algorithms: ['HS256'] });
   } catch {
-    return fail(res, 401, 'This download link has expired. Please go back to the app and tap Download PDF again.');
+    return fail(res, 401, 'This download link has expired. Please go back to the app and tap Download again.');
   }
+  // Only PESO's reports are made (an old link from before this change is treated as expired).
+  if (claim.kind !== 'peso') return fail(res, 401, 'This download link has expired. Please go back to the app and tap Download again.');
   const period = readPeriod(claim.from, claim.to);
   if (period.error) return fail(res, 400, period.error);
   try {
@@ -60,20 +59,15 @@ router.get('/file/:code', async (req, res) => {
     let file;
     let type = 'application/pdf';
     let name;
-    if (claim.kind === 'peso') {
-      const report = await buildPesoReports(db, period);
-      const sig = readSignatories(claim.sig);
-      if (claim.fmt === 'xlsx') {
-        file = buildPesoReportXlsx(report, sig);
-        type = XLSX_TYPE;
-        name = pesoReportFileName(period.from, period.to, 'xlsx');
-      } else {
-        file = buildPesoReportPdf(report, sig);
-        name = pesoReportFileName(period.from, period.to, 'pdf');
-      }
+    const report = await buildPesoReports(db, period);
+    const sig = readSignatories(claim.sig);
+    if (claim.fmt === 'xlsx') {
+      file = buildPesoReportXlsx(report, sig);
+      type = XLSX_TYPE;
+      name = pesoReportFileName(period.from, period.to, 'xlsx');
     } else {
-      file = buildReportPdf(await buildSprsReport(db, period));
-      name = reportFileName(period.from, period.to);
+      file = buildPesoReportPdf(report, sig);
+      name = pesoReportFileName(period.from, period.to, 'pdf');
     }
     res.set('Content-Type', type);
     res.set('Content-Disposition', `attachment; filename="${name}"`);
@@ -86,26 +80,6 @@ router.get('/file/:code', async (req, res) => {
 });
 
 router.use(authenticate, requireRole('admin'));
-
-router.get('/sprs', async (req, res) => {
-  const period = readPeriod(req.query.from, req.query.to);
-  if (period.error) return res.status(400).json({ error: period.error, code: 'BAD_PERIOD' });
-  try {
-    res.json(await buildSprsReport(db, period));
-  } catch (err) {
-    console.error('[Admin Report]', err);
-    res.status(500).json({ error: 'Failed to make the report' });
-  }
-});
-
-router.post('/sprs/pdf-link', (req, res) => {
-  const period = readPeriod(req.query.from, req.query.to);
-  if (period.error) return res.status(400).json({ error: period.error, code: 'BAD_PERIOD' });
-  const code = jwt.sign({ by: req.user.id, from: period.from, to: period.to }, downloadKey(), {
-    audience: AUDIENCE, expiresIn: LIFETIME_SECONDS, algorithm: 'HS256',
-  });
-  res.json({ url: `/api/admin/reports/file/${code}`, expires_in: LIFETIME_SECONDS });
-});
 
 router.get('/peso', async (req, res) => {
   const period = readPeriod(req.query.from, req.query.to);
