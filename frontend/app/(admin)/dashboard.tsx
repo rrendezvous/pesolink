@@ -78,7 +78,7 @@ export default function AdminDashboard() {
                 testID="attn-nsrp"
                 icon="hourglass-outline"
                 title={`${plural(pendingNsrp, 'NSRP profile', 'NSRP profiles')} waiting`}
-                detail="Check and verify them in the NSRP queue"
+                detail={`Check and verify ${pendingNsrp === 1 ? 'it' : 'them'} in the NSRP queue`}
                 onPress={() => go('manage-job-seekers')}
               />
             )}
