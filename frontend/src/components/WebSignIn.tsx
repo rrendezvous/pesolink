@@ -29,7 +29,7 @@ export function WebSignIn({
           <Text style={s.brandName}>PESO-Link MisOr</Text>
           <Text style={s.brandRole}>PESO Admin website</Text>
           <Text style={s.brandText}>
-            NSRP verification, walk-in enrolment, employers, job posts, referrals and reports for PESO Misamis Oriental.
+            NSRP verification, walk-in enrollment, employers, job posts, referrals and reports for PESO Misamis Oriental.
           </Text>
           <View style={s.brandNote}>
             <Ionicons name="phone-portrait-outline" size={18} color={Colors.cardHighlight} />

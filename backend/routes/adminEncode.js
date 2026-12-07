@@ -1,5 +1,5 @@
 // ============================================================
-// PESO Admin: enrol a walk-in job seeker and encode their NSRP form at the office (panel revision, Dec 2026)
+// PESO Admin: enroll a walk-in job seeker and encode their NSRP form at the office (panel revision, Dec 2026)
 //   POST /api/admin/encode/enrol              create the job seeker account (the job seeker types the password)
 //   GET  /api/admin/encode/:jobSeekerId       the profile, skills and required items (same shape as the job seeker's)
 //   POST /api/admin/encode/:jobSeekerId/profile   save the NSRP form   (same save code as the job seeker's)
@@ -103,7 +103,7 @@ router.post('/enrol', async (req, res) => {
   } catch (err) {
     if (conn) await conn.rollback();
     if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Email already registered', code: 'EMAIL_TAKEN' });
-    console.error('[Admin Enrol Job Seeker]', err);
+    console.error('[Admin Enroll Job Seeker]', err);
     res.status(500).json({ error: 'Failed to create the job seeker account' });
   } finally {
     if (conn) conn.release();

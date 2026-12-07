@@ -338,6 +338,17 @@ router.get('/job-seekers', async (req, res) => {
        ORDER BY FIELD(js.nsrp_status, 'for_review', 'submitted') DESC, js.nsrp_submitted_at ASC, js.created_at DESC`
     );
     await attachNsrp(db, seekers);
+    // Uploaded NSRP form photos per job seeker (counts only, no images), so the list shows who has photos.
+    const [photos] = await db.query(
+      `SELECT job_seeker_id, COUNT(*) AS total, COALESCE(SUM(ocr_confirmed = TRUE), 0) AS confirmed
+       FROM uploaded_nsrp_forms GROUP BY job_seeker_id`
+    );
+    const photoMap = new Map(photos.map((p) => [p.job_seeker_id, p]));
+    for (const s of seekers) {
+      const p = photoMap.get(s.id);
+      s.nsrp_photo_count = p ? Number(p.total) : 0;
+      s.nsrp_photo_confirmed = p ? Number(p.confirmed) : 0;
+    }
     res.json({ job_seekers: seekers });
   } catch (err) {
     console.error('[Admin Seekers]', err);

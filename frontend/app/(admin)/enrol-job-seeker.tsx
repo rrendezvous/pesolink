@@ -1,5 +1,5 @@
 // ============================================================
-// PESO Admin: enrol a walk-in job seeker at the PESO office (panel revision, Dec 2026)
+// PESO Admin: enroll a walk-in job seeker at the PESO office (panel revision, Dec 2026)
 // Step 1 of 2: the account. The job seeker types their own password on this device (PESO does not choose or
 // keep it). A possible duplicate (same name and date of birth) is shown before anything is created.
 // Step 2: app/(admin)/encode-nsrp.tsx (the NSRP form, same rules as the job seeker's Profile).
@@ -76,7 +76,7 @@ export default function EnrolJobSeeker() {
         date_of_birth: mdyToIso(dobText), email: email.trim(), password, confirm_new_person: confirmNewPerson,
       });
       const id = res.data.job_seeker_id;
-      // This screen stays in memory between visits: clear it so the next enrolment starts empty.
+      // This screen stays in memory between visits: clear it so the next enrollment starts empty.
       resetForm();
       Alert.alert(
         'Account Created',
@@ -113,7 +113,7 @@ export default function EnrolJobSeeker() {
         <View style={[styles.header, wide && webHeader.header]}>
           <BackLink testID="enrol-back" label="NSRP" onPress={back} />
           <Text style={[styles.kicker, wide && webHeader.hidden]}>PESO-Link MisOr</Text>
-          <Text style={[styles.headerTitle, wide && webHeader.title]}>Enrol Walk-in Job Seeker</Text>
+          <Text style={[styles.headerTitle, wide && webHeader.title]}>Enroll Walk-in Job Seeker</Text>
           <Text style={[styles.headerSub, wide && webHeader.sub]}>For a job seeker at the PESO office. Step 1 of 2: the account. Step 2: the NSRP form.</Text>
         </View>
         <ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="enrol-screen">

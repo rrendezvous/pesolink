@@ -18,7 +18,7 @@ function fileNameFrom(header: string | null, fallback: string) {
 
 async function downloadOnWeb(url: string) {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`PDF download failed (${res.status})`);
+  if (!res.ok) throw new Error(`Download failed (${res.status})`);
   const blob = await res.blob();
   const objectUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -30,16 +30,19 @@ async function downloadOnWeb(url: string) {
   setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
 }
 
-/** `linkPath`: '/nsrp-pdf/link' (job seeker, own form) or `/nsrp-pdf/link/${jobSeekerId}` (PESO Admin). */
-export async function downloadNsrpPdf(linkPath: string): Promise<string | null> {
+/**
+ * `linkPath`: '/nsrp-pdf/link' (job seeker, own form) or `/nsrp-pdf/link/${jobSeekerId}` (PESO Admin); also the
+ * PESO report links (PDF or Excel). `body`: sent with the link request (the report's signature names).
+ */
+export async function downloadNsrpPdf(linkPath: string, body?: object): Promise<string | null> {
   try {
-    const res = await api.post(linkPath);
+    const res = await api.post(linkPath, body);
     const url = `${BASE_URL}${res.data.url}`;
     if (Platform.OS === 'web') {
       try {
         await downloadOnWeb(url);
       } catch {
-        return 'The PDF could not be downloaded. Please try again.';
+        return 'The file could not be downloaded. Please try again.';
       }
     } else {
       await WebBrowser.openBrowserAsync(url);
