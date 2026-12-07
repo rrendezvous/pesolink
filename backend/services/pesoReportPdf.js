@@ -264,7 +264,6 @@ function buildPesoReportPdf(r, sig) {
   placedPart(doc, r, sig);
   lmiPart(doc, r);
   return writePdf(doc.pages, {
-    footer: false, // PESO's files have no footer line
     title: 'PESO reports',
     images: [{ name: 'Im1', data: SEAL, width: SEAL_SIZE, height: SEAL_SIZE }],
   });

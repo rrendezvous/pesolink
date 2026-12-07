@@ -1,11 +1,10 @@
 // ============================================================
-// Reports - PESO Admin (panel revision: report generation with PDF export)
-// 1. PESO Reports: PESO Misamis Oriental's own monthly reports (Registered and Referred, Placed, LMI numbers),
-//    downloaded as Excel (editable) or PDF, with the Prepared by / Noted by names typed here (remembered on
-//    this device). Backend: services/pesoReports.js, pesoReportXlsx.js, pesoReportPdf.js.
-// 2. DOLE SPRS summary (the earlier temporary format), with its own PDF.
+// Reports - PESO Admin (panel revision: report generation, Excel and PDF)
+// PESO Misamis Oriental's own monthly reports (Registered and Referred, Placed, LMI numbers), downloaded as
+// Excel (editable) or PDF, with the Prepared by / Noted by names typed here (remembered on this device).
 // Opens from Home (Manage), like Employers and Job Posts.
-// Counting rules: docs/REPORTS_COUNTING_RULES.md. Backend: routes/reports.js, services/sprsReport.js.
+// Counting rules: docs/REPORTS_COUNTING_RULES.md. Backend: routes/reports.js, services/pesoReports.js,
+// pesoReportXlsx.js, pesoReportPdf.js.
 // ============================================================
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -48,13 +47,11 @@ export default function Reports() {
   const [fromText, setFromText] = useState('');
   const [toText, setToText] = useState('');
   const [period, setPeriod] = useState<{ from: string; to: string } | null>(monthRange(thisYear, thisMonth));
-  const [report, setReport] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   // Custom dates: what is wrong with each date, shown in amber under it (cleared when the date is changed).
   const [dateWarn, setDateWarn] = useState<{ from?: string; to?: string }>({});
-  const [downloading, setDownloading] = useState(false);
   const [peso, setPeso] = useState<any>(null);
   const [signers, setSigners] = useState<Signers>(NO_SIGNERS);
   const [pesoDownloading, setPesoDownloading] = useState<'' | 'xlsx' | 'pdf'>('');
@@ -86,13 +83,10 @@ export default function Reports() {
     setLoading(true);
     setError('');
     try {
-      const [res, pesoRes] = await Promise.all([
-        api.get('/admin/reports/sprs', { params: p }),
-        api.get('/admin/reports/peso', { params: p }),
-      ]);
-      if (id === requestId.current) { setReport(res.data); setPeso(pesoRes.data); }
+      const res = await api.get('/admin/reports/peso', { params: p });
+      if (id === requestId.current) setPeso(res.data);
     } catch (err) {
-      if (id === requestId.current) { setReport(null); setPeso(null); setError(getApiError(err)); }
+      if (id === requestId.current) { setPeso(null); setError(getApiError(err)); }
     } finally {
       if (id === requestId.current) setLoading(false);
     }
@@ -145,29 +139,18 @@ export default function Reports() {
     setRefreshing(false);
   };
 
-  const download = async () => {
-    if (!report) return;
-    setDownloading(true);
-    const problem = await downloadPdf(`/admin/reports/sprs/pdf-link?from=${report.period.from}&to=${report.period.to}`);
-    setDownloading(false);
-    if (problem) Alert.alert('Could not download the report', problem);
-  };
-
   const downloadPeso = async (format: 'xlsx' | 'pdf') => {
-    if (!report || pesoDownloading) return;
+    if (!peso || pesoDownloading) return;
     setPesoDownloading(format);
     const trim = (v: string) => v.trim();
     const body = {
       prepared: { name: trim(signers.prepared.name), position: trim(signers.prepared.position) },
       noted: { name: trim(signers.noted.name), position: trim(signers.noted.position) },
     };
-    const problem = await downloadPdf(`/admin/reports/peso/link?from=${report.period.from}&to=${report.period.to}&format=${format}`, body);
+    const problem = await downloadPdf(`/admin/reports/peso/link?from=${peso.period.from}&to=${peso.period.to}&format=${format}`, body);
     setPesoDownloading('');
     if (problem) Alert.alert('Could not download the report', problem);
   };
-
-  const pes = report?.public_employment_services;
-  const act = report?.peso_link_activity;
 
   return (
     <View style={styles.container}>
@@ -176,7 +159,7 @@ export default function Reports() {
         {!wide && <BackLink testID="back-home" label="Home" onPress={() => router.navigate('/(admin)/dashboard')} />}
         <Text style={[styles.kicker, wide && webHeader.hidden]}>PESO-Link MisOr</Text>
         <Text style={[styles.headerTitle, wide && webHeader.title]}>Reports</Text>
-        <Text style={[styles.headerSub, wide && webHeader.sub]}>PESO&apos;s monthly reports as Excel or PDF, and the DOLE SPRS summary</Text>
+        <Text style={[styles.headerSub, wide && webHeader.sub]}>PESO&apos;s monthly reports as Excel or PDF</Text>
       </View>
       <ScrollView
         contentContainerStyle={styles.content}
@@ -221,7 +204,7 @@ export default function Reports() {
           )}
         </Card>
 
-        {loading && !report && <ActivityIndicator style={{ marginTop: Spacing.lg }} color={Colors.primary} />}
+        {loading && !peso && <ActivityIndicator style={{ marginTop: Spacing.lg }} color={Colors.primary} />}
         {!!error && (
           <Card style={styles.errorCard} testID="report-error">
             <Text style={styles.errorText}>{error}</Text>
@@ -229,106 +212,52 @@ export default function Reports() {
           </Card>
         )}
 
-        {!!report && (
+        {!!peso && (
           <View style={loading ? styles.stale : undefined}>
-            <Text style={styles.periodText} testID="report-period">{report.period.label}</Text>
+            <Text style={styles.periodText} testID="report-period">{peso.period.label}</Text>
 
-            {!!peso && (
-              <>
-                <Text style={styles.sectionTitle}>PESO Reports</Text>
-                <Card style={styles.tableCard} testID="report-peso">
-                  <Text style={styles.pesoIntro}>
-                    In PESO Misamis Oriental&apos;s own format. The Excel file can be edited before printing.
-                  </Text>
-                  <Row alone testID="peso-row-list" label="Job Applicants Registered and Referred"
-                    total={peso.registered_referred.rows.length}
-                    note={`${plural(peso.registered_referred.summary.registered.total, 'registered', 'registered')}, ${plural(peso.registered_referred.summary.referred.total, 'referred', 'referred')}`} />
-                  <Row alone testID="peso-row-placed" label="Job Applicants Placed" total={peso.placed.summary.total}
-                    note="Placed = Hired by the employer in PESO-Link" />
-                  <Row alone testID="peso-row-lmi" label="Labor Market Information (LMI)" total={peso.lmi.vacancies_solicited.total}
-                    note={`${plural(peso.lmi.vacancies_solicited.total, 'job vacancy', 'job vacancies')} solicited. Also has registered by sex and age group, and placed out of referred.`} last />
-                </Card>
-                <Text style={styles.notRecorded}>
-                  Not recorded in PESO-Link: the Local / Overseas / Government split and TUPAD. The LMI written analysis and activities are left blank for PESO.
-                </Text>
+            <Text style={styles.sectionTitle}>PESO Reports</Text>
+            <Card style={styles.tableCard} testID="report-peso">
+              <Text style={styles.pesoIntro}>
+                In PESO Misamis Oriental&apos;s own format. The Excel file can be edited before printing.
+              </Text>
+              <Row testID="peso-row-list" label="Job Applicants Registered and Referred"
+                total={peso.registered_referred.rows.length}
+                note={`${plural(peso.registered_referred.summary.registered.total, 'registered', 'registered')}, ${plural(peso.registered_referred.summary.referred.total, 'referred', 'referred')}`} />
+              <Row testID="peso-row-placed" label="Job Applicants Placed" total={peso.placed.summary.total}
+                note="Placed = Hired by the employer in PESO-Link" />
+              <Row testID="peso-row-lmi" label="Labor Market Information (LMI)" total={peso.lmi.vacancies_solicited.total}
+                note={`${plural(peso.lmi.vacancies_solicited.total, 'job vacancy', 'job vacancies')} solicited. Also has registered by sex and age group, and placed out of referred.`} last />
+            </Card>
 
-                <Text style={styles.sectionTitle}>Signatures on the reports</Text>
-                <Card style={styles.periodCard} testID="report-signers">
-                  <Text style={styles.signerHead}>Prepared by</Text>
-                  <View style={styles.dateRow}>
-                    <View style={styles.dateCol}>
-                      <Input testID="prepared-name" label="Name" value={signers.prepared.name} onChangeText={(t) => setSigner('prepared', 'name', t)} placeholder="Full name" autoCapitalize="words" />
-                    </View>
-                    <View style={styles.dateCol}>
-                      <Input testID="prepared-position" label="Position" value={signers.prepared.position} onChangeText={(t) => setSigner('prepared', 'position', t)} placeholder="Position" autoCapitalize="words" />
-                    </View>
-                  </View>
-                  <Text style={styles.signerHead}>Noted by</Text>
-                  <View style={styles.dateRow}>
-                    <View style={styles.dateCol}>
-                      <Input testID="noted-name" label="Name" value={signers.noted.name} onChangeText={(t) => setSigner('noted', 'name', t)} placeholder="Full name" autoCapitalize="words" />
-                    </View>
-                    <View style={styles.dateCol}>
-                      <Input testID="noted-position" label="Position" value={signers.noted.position} onChangeText={(t) => setSigner('noted', 'position', t)} placeholder="Position" autoCapitalize="words" />
-                    </View>
-                  </View>
-                  <Text style={styles.signerNote}>Remembered on this device. Leave blank to sign on a line instead.</Text>
-                </Card>
-                <View style={styles.pesoButtons}>
-                  <Button testID="peso-download-xlsx" title="Download Excel" onPress={() => downloadPeso('xlsx')}
-                    loading={pesoDownloading === 'xlsx'} disabled={loading || !!pesoDownloading} style={styles.pesoButton} />
-                  <Button testID="peso-download-pdf" title="Download PDF" variant="secondary" onPress={() => downloadPeso('pdf')}
-                    loading={pesoDownloading === 'pdf'} disabled={loading || !!pesoDownloading} style={styles.pesoButton} />
+            <Text style={styles.sectionTitle}>Signatures on the reports</Text>
+            <Card style={styles.periodCard} testID="report-signers">
+              <Text style={styles.signerHead}>Prepared by</Text>
+              <View style={styles.dateRow}>
+                <View style={styles.dateCol}>
+                  <Input testID="prepared-name" label="Name" value={signers.prepared.name} onChangeText={(t) => setSigner('prepared', 'name', t)} placeholder="Full name" autoCapitalize="words" />
                 </View>
-              </>
-            )}
-
-            <Text style={[styles.sectionTitle, { marginTop: Spacing.lg }]}>DOLE SPRS Summary</Text>
-            <Text style={styles.formatNote}>
-              Based on DOLE&apos;s PESO Statistical Performance Reporting System (SPRS).
-            </Text>
-            <Text style={styles.sectionTitle}>Public Employment Services through PESO</Text>
-            <Card style={styles.tableCard} testID="report-pes">
-              <View style={styles.headRow}>
-                <Text style={[styles.headCell, styles.labelCol]}>Indicator</Text>
-                <Text style={[styles.headCell, styles.numCol]}>Total</Text>
-                <Text style={[styles.headCell, styles.numCol]}>Female</Text>
+                <View style={styles.dateCol}>
+                  <Input testID="prepared-position" label="Position" value={signers.prepared.position} onChangeText={(t) => setSigner('prepared', 'position', t)} placeholder="Position" autoCapitalize="words" />
+                </View>
               </View>
-              <Row testID="row-vacancies" label="Job vacancies solicited" total={pes.job_vacancies_solicited.total}
-                note={`From ${plural(pes.job_vacancies_solicited.job_posts, 'job post', 'job posts')} posted in this period`} />
-              <Row testID="row-registered" label="Job applicants registered" total={pes.job_applicants_registered.total} female={pes.job_applicants_registered.female}
-                note={`Job seeker accounts created in this period${pes.job_applicants_registered.sex_not_given
-                  ? `. ${plural(pes.job_applicants_registered.sex_not_given, 'has', 'have')} not given their sex yet.` : ''}`} />
-              <Row testID="row-referred" label="Job applicants referred" total={pes.job_applicants_referred.total} female={pes.job_applicants_referred.female}
-                note={`${plural(pes.job_applicants_referred.referral_entries, 'referral', 'referrals')} in all (one job seeker can be referred to several jobs)`} />
-              <Row testID="row-referred-placement" label="Referred for placement" total={pes.referred_for_placement.total} female={pes.referred_for_placement.female} sub />
-              <Row testID="row-placed" label="Job applicants placed" total={pes.job_applicants_placed.total} female={pes.job_applicants_placed.female}
-                note="Still Hired, with the Hired change in this period" />
-              <Row testID="row-rate" label="Placement rate"
-                total={pes.placement_rate === null ? '-' : `${pes.placement_rate.toFixed(1)}%`}
-                note={pes.placement_rate === null
-                  ? 'No referrals in this period'
-                  : 'Placed / referred x 100. Placed and referred in one period may be different people, so it can be above 100%.'}
-                last />
+              <Text style={styles.signerHead}>Noted by</Text>
+              <View style={styles.dateRow}>
+                <View style={styles.dateCol}>
+                  <Input testID="noted-name" label="Name" value={signers.noted.name} onChangeText={(t) => setSigner('noted', 'name', t)} placeholder="Full name" autoCapitalize="words" />
+                </View>
+                <View style={styles.dateCol}>
+                  <Input testID="noted-position" label="Position" value={signers.noted.position} onChangeText={(t) => setSigner('noted', 'position', t)} placeholder="Position" autoCapitalize="words" />
+                </View>
+              </View>
+              <Text style={styles.signerNote}>Remembered on this device. Leave blank to sign on a line instead.</Text>
             </Card>
-            <Text style={styles.notRecorded} testID="not-recorded">
-              Not recorded in PESO-Link: referrals for training, and placements by sector (private, government, overseas).
-            </Text>
-
-            <Text style={styles.sectionTitle}>PESO-Link Activity</Text>
-            <Card style={styles.tableCard} testID="report-activity">
-              <Row alone testID="row-verified" label="NSRP profiles verified by PESO" total={act.nsrp_profiles_verified} note="Latest verification in this period" />
-              <Row alone testID="row-scanned" label="NSRP form pages scanned" total={act.nsrp_pages_scanned}
-                note={`${plural(act.nsrp_pages_confirmed, 'page', 'pages')} confirmed by the job seeker`} />
-              <Row alone testID="row-employers" label="Active employers" total={act.active_employers} note="As of today" />
-              <Row alone testID="row-jobs" label="Active job posts" total={act.active_job_posts} note="As of today" last />
-            </Card>
-            <Text style={styles.notRecorded}>
-              Other SPRS programs (SPES, GIP, JobStart, LMI, Job Fairs and others) are handled by PESO outside PESO-Link.
-            </Text>
-
-            <Button testID="report-download" title="Download SPRS PDF" variant="secondary" onPress={download} loading={downloading} disabled={loading} style={{ marginTop: Spacing.md }} />
-            <Text style={styles.generated}>{`Report made ${report.generated_at}. The PDF has lines for Prepared by and Certified correct by.`}</Text>
+            <View style={styles.pesoButtons}>
+              <Button testID="peso-download-xlsx" title="Download Excel" onPress={() => downloadPeso('xlsx')}
+                loading={pesoDownloading === 'xlsx'} disabled={loading || !!pesoDownloading} style={styles.pesoButton} />
+              <Button testID="peso-download-pdf" title="Download PDF" variant="secondary" onPress={() => downloadPeso('pdf')}
+                loading={pesoDownloading === 'pdf'} disabled={loading || !!pesoDownloading} style={styles.pesoButton} />
+            </View>
           </View>
         )}
       </ScrollView>
@@ -336,20 +265,17 @@ export default function Reports() {
   );
 }
 
-// One indicator. In the SPRS table the number sits under Total (and Female); `alone` (a card without the
-// Total/Female columns) puts the single number at the right edge.
+// One report: its name, the main number at the right edge, and a short line under it.
 function Row({
-  label, total, female, note, sub, last, alone, testID,
-}: { label: string; total: any; female?: any; note?: string; sub?: boolean; last?: boolean; alone?: boolean; testID?: string }) {
-  const value = typeof total === 'string' ? total : num(total);
+  label, total, note, last, testID,
+}: { label: string; total: any; note?: string; last?: boolean; testID?: string }) {
   return (
     <View testID={testID} style={[styles.row, last && styles.rowLast]}>
       <View style={styles.rowMain}>
-        <Text style={[styles.rowLabel, styles.labelCol, sub && styles.rowLabelSub]}>{label}</Text>
-        <Text style={[styles.rowNum, styles.numCol]}>{value}</Text>
-        {!alone && <Text style={[styles.rowNum, styles.numCol]}>{female === undefined ? '' : num(female)}</Text>}
+        <Text style={[styles.rowLabel, styles.labelCol]}>{label}</Text>
+        <Text style={[styles.rowNum, styles.numCol]}>{num(total)}</Text>
       </View>
-      {!!note && <Text style={[styles.rowNote, sub && styles.rowNoteSub]}>{note}</Text>}
+      {!!note && <Text style={styles.rowNote}>{note}</Text>}
     </View>
   );
 }
@@ -384,25 +310,18 @@ const styles = StyleSheet.create({
   errorText: { color: Colors.textDark, fontSize: FontSize.sm },
   stale: { opacity: 0.5 },
   periodText: { fontSize: FontSize.lg, fontWeight: '900', color: Colors.textDark, marginTop: Spacing.md },
-  formatNote: { fontSize: FontSize.xs, color: Colors.gray, marginTop: 4, marginBottom: Spacing.sm, lineHeight: 17 },
   tableCard: { borderRadius: Radius.lg, paddingVertical: 4 },
-  headRow: { flexDirection: 'row', paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: Colors.borderSoft },
-  headCell: { fontSize: FontSize.xs, fontWeight: '900', color: Colors.gray, textTransform: 'uppercase' },
   labelCol: { flex: 1 },
   numCol: { width: 58, textAlign: 'right' },
   row: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: Colors.borderSoft },
   rowLast: { borderBottomWidth: 0 },
   rowMain: { flexDirection: 'row', alignItems: 'center' },
   rowLabel: { fontSize: FontSize.sm, fontWeight: '800', color: Colors.textDark },
-  rowLabelSub: { fontWeight: '600', paddingLeft: Spacing.md, color: Colors.gray },
   rowNum: { fontSize: FontSize.md, fontWeight: '900', color: Colors.primaryDark, fontVariant: ['tabular-nums'] },
   rowNote: { fontSize: FontSize.xs, color: Colors.gray, marginTop: 3, lineHeight: 16 },
-  rowNoteSub: { paddingLeft: Spacing.md },
-  notRecorded: { fontSize: FontSize.xs, color: Colors.gray, marginTop: 6, marginBottom: Spacing.sm, lineHeight: 16 },
   pesoIntro: { fontSize: FontSize.xs, color: Colors.gray, lineHeight: 17, paddingTop: 6, paddingBottom: 4 },
   signerHead: { fontSize: FontSize.sm, fontWeight: '800', color: Colors.textDark, marginBottom: 4 },
   signerNote: { fontSize: FontSize.xs, color: Colors.gray, lineHeight: 16 },
   pesoButtons: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md },
   pesoButton: { flex: 1 },
-  generated: { fontSize: FontSize.xs, color: Colors.gray, marginTop: Spacing.sm, textAlign: 'center', lineHeight: 16 },
 });

@@ -1,4 +1,4 @@
-// End-to-end checks: PESO Admin report (temporary format, DOLE SPRS "Public Employment Services through PESO").
+// End-to-end checks: PESO Admin reports (PESO Misamis Oriental's own 3 reports: Registered and Referred, Placed, LMI).
 // Counting rules: docs/REPORTS_COUNTING_RULES.md.
 // Records are made through the API, then their dates are moved into a past test period (March 2001) right at the
 // edges of the period in Philippine time, so every number is known exactly. Run on a freshly reset test database.
@@ -40,7 +40,7 @@ const conn = await mysql.createConnection({
 // Philippine time -> UNIX seconds. ph('2001-03-01 00:30') = 2001-02-28 16:30 UTC.
 const ph = (s) => Date.parse(`${s.replace(' ', 'T')}:00+08:00`) / 1000;
 const setTime = (table, column, id, phTime) => conn.query(`UPDATE ${table} SET ${column} = FROM_UNIXTIME(?) WHERE id = ?`, [ph(phTime), id]);
-const report = (token, from, to) => call('GET', `/admin/reports/sprs?from=${from}&to=${to}`, token);
+const report = (token, from, to) => call('GET', `/admin/reports/peso?from=${from}&to=${to}`, token);
 
 const adminT = await login('admin@peso.gov.ph', 'Admin@123');
 const empT = await login('hr@techcorp.ph', 'Test@123');
@@ -57,15 +57,14 @@ console.log('\n=== Access and period checks ===');
 check('employer cannot open the report -> 403', (await report(empT, '2001-03-01', '2001-03-31')).status === 403);
 check('job seeker cannot open the report -> 403', (await report(mariaT, '2001-03-01', '2001-03-31')).status === 403);
 check('no login -> 401', (await report(null, '2001-03-01', '2001-03-31')).status === 401);
-check('missing dates -> 400', (await call('GET', '/admin/reports/sprs', adminT)).status === 400);
+check('missing dates -> 400', (await call('GET', '/admin/reports/peso', adminT)).status === 400);
 check('end before start -> 400', (await report(adminT, '2001-03-31', '2001-03-01')).status === 400);
 check('not a real date (Feb 30) -> 400', (await report(adminT, '2001-02-30', '2001-03-01')).status === 400);
 check('more than 366 days -> 400', (await report(adminT, '2000-01-01', '2001-03-31')).status === 400);
 const empty = await report(adminT, '1999-01-01', '1999-01-31');
-check('a period with no records: all zero, rate shown as none',
-  empty.status === 200 && empty.data.public_employment_services.job_applicants_registered.total === 0
-  && empty.data.public_employment_services.job_applicants_referred.total === 0
-  && empty.data.public_employment_services.placement_rate === null, JSON.stringify(empty.data));
+check('a period with no records: no rows, zero totals, percent none',
+  empty.status === 200 && empty.data.registered_referred.rows.length === 0 && empty.data.registered_referred.summary.registered.total === 0
+  && empty.data.placed.summary.total === 0 && empty.data.lmi.placed_percent_of_referred === null, JSON.stringify(empty.data));
 
 console.log('\n=== Test data at the edges of March 2001 (Philippine time) ===');
 // Registered: A in (00:30 on the first day), B out (11:30 PM the day before), C in (11:59 PM on the last day), D out.
@@ -133,81 +132,42 @@ const up = await call('POST', '/nsrp/upload', mariaT, { image_base64: PNG });
 check('a test page uploaded', up.status === 201 && !!up.data?.upload_id);
 await conn.query('UPDATE uploaded_nsrp_forms SET uploaded_at = FROM_UNIXTIME(?), ocr_confirmed = TRUE WHERE id = ?', [ph('2001-03-08 10:00'), up.data.upload_id]);
 
-console.log('\n=== March 2001 report ===');
+console.log('\n=== Period edges (Philippine time) ===');
 const countRows = async () => (await conn.query(
   `SELECT (SELECT COUNT(*) FROM users) u, (SELECT COUNT(*) FROM job_applications) a,
           (SELECT COUNT(*) FROM application_status_history) h, (SELECT COUNT(*) FROM notifications) n,
           (SELECT COUNT(*) FROM job_posts) p`))[0][0];
-const before = await countRows();
-const mar = await report(adminT, '2001-03-01', '2001-03-31');
-const after = await countRows();
-check('report answers 200', mar.status === 200, JSON.stringify(mar.data));
-const pes = mar.data.public_employment_services;
-check('period label "March 1-31, 2001"', mar.data.period.label === 'March 1-31, 2001', mar.data.period.label);
-check('marked as the temporary format', mar.data.format === 'temporary');
-check('vacancies solicited: 3 (P1 only; April post and draft left out)', pes.job_vacancies_solicited.total === 3 && pes.job_vacancies_solicited.job_posts === 1, JSON.stringify(pes.job_vacancies_solicited));
-check('registered: 2 (A at 12:30 AM on Mar 1, C at 11:59 PM on Mar 31)', pes.job_applicants_registered.total === 2, JSON.stringify(pes.job_applicants_registered));
-check('registered female: 1 (A)', pes.job_applicants_registered.female === 1);
-check('registered with Sex not given yet: 1 (C)', pes.job_applicants_registered.sex_not_given === 1, JSON.stringify(pes.job_applicants_registered));
-check('referred: 2 people (Maria, Ana)', pes.job_applicants_referred.total === 2, JSON.stringify(pes.job_applicants_referred));
-check('referred female: 1 (Maria)', pes.job_applicants_referred.female === 1);
-check('referral entries in March: 2 (the April entry is out even though applied_at says March)', pes.job_applicants_referred.referral_entries === 2);
-check('referred for placement = referred', pes.referred_for_placement.total === 2 && pes.referred_for_placement.female === 1);
-check('referred for training: not recorded (null)', pes.referred_for_training === null);
-check('placed: 1 (Maria still Hired; Ana moved back; Ana P2 hired in April)', pes.job_applicants_placed.total === 1, JSON.stringify(pes.job_applicants_placed));
-check('placed female: 1', pes.job_applicants_placed.female === 1);
-check('placed by sector: not recorded (null)', pes.placed_by_sector === null);
-check('placement rate: 1 / 2 = 50%', pes.placement_rate === 50, String(pes.placement_rate));
-const act = mar.data.peso_link_activity;
-check('NSRP profiles verified in March: 1', act.nsrp_profiles_verified === 1, JSON.stringify(act));
-check('NSRP pages scanned in March: 1, confirmed 1', act.nsrp_pages_scanned === 1 && act.nsrp_pages_confirmed === 1);
-const stats = (await call('GET', '/admin/stats', adminT)).data;
-check('active job posts = the Admin Home count', act.active_job_posts === stats.active_jobs, `${act.active_job_posts} vs ${stats.active_jobs}`);
-const [[emp]] = await conn.query("SELECT COUNT(*) n FROM employers e JOIN users u ON u.id = e.user_id WHERE e.approval_status = 'approved' AND u.account_status = 'active'");
-check('active employers = approved and active', act.active_employers === Number(emp.n));
-check('the report changes nothing (users, applications, history, alerts, posts)', JSON.stringify(before) === JSON.stringify(after), `${JSON.stringify(before)} ${JSON.stringify(after)}`);
-check('notes include the rate note and the other-programs note',
-  mar.data.notes.some((n) => /different people/.test(n)) && mar.data.notes.some((n) => /outside PESO-Link/.test(n)));
-
 console.log('\n=== Other periods ===');
-const apr1 = (await report(adminT, '2001-04-01', '2001-04-01')).data.public_employment_services;
-check('April 1 only: D registered, Ana referred (entry at 12:00 AM)', apr1.job_applicants_registered.total === 1 && apr1.job_applicants_referred.total === 1, JSON.stringify(apr1));
-const apr = (await report(adminT, '2001-04-01', '2001-04-30')).data.public_employment_services;
-check('April: Ana placed (P2), vacancies 4 (P2)', apr.job_applicants_placed.total === 1 && apr.job_applicants_placed.female === 0 && apr.job_vacancies_solicited.total === 4, JSON.stringify(apr));
-check('April placement rate: 1 / 1 = 100%', apr.placement_rate === 100);
-const feb28 = (await report(adminT, '2001-02-28', '2001-02-28')).data.public_employment_services;
-check('Feb 28: B registered (11:30 PM, Philippine time)', feb28.job_applicants_registered.total === 1 && feb28.job_applicants_registered.female === 1 && feb28.job_applicants_registered.sex_not_given === 0);
-const lastDay = (await report(adminT, '2001-03-31', '2001-03-31')).data.public_employment_services;
-check('Mar 31 only: C registered at 11:59 PM (Sex not given)', lastDay.job_applicants_registered.total === 1 && lastDay.job_applicants_registered.female === 0 && lastDay.job_applicants_registered.sex_not_given === 1);
-const hiredOnly = (await report(adminT, '2001-03-20', '2001-03-20')).data.public_employment_services;
-check('placed but not referred in the same period: rate is null when referred is 0', hiredOnly.job_applicants_placed.total === 1 && hiredOnly.job_applicants_referred.total === 0 && hiredOnly.placement_rate === null, JSON.stringify(hiredOnly));
+const sumOf = (d) => ({ reg: d.registered_referred.summary.registered, ref: d.registered_referred.summary.referred, placed: d.placed.summary.total });
+const apr1 = sumOf((await report(adminT, '2001-04-01', '2001-04-01')).data);
+check('April 1 only: D registered, Ana referred (entry at 12:00 AM)', apr1.reg.total === 1 && apr1.ref.total === 1, JSON.stringify(apr1));
+const aprData = (await report(adminT, '2001-04-01', '2001-04-30')).data;
+check('April: Ana placed (P2), vacancies 4 (P2)', aprData.placed.summary.total === 1 && aprData.placed.summary.female === 0 && aprData.lmi.vacancies_solicited.total === 4, JSON.stringify(aprData.lmi));
+check('April placed out of referred: 1 / 1 = 100%', aprData.lmi.placed_percent_of_referred === 100);
+const feb28 = sumOf((await report(adminT, '2001-02-28', '2001-02-28')).data);
+check('Feb 28: B registered (11:30 PM, Philippine time)', feb28.reg.total === 1 && feb28.reg.female === 1 && feb28.reg.not_given === 0, JSON.stringify(feb28));
+const lastDay = sumOf((await report(adminT, '2001-03-31', '2001-03-31')).data);
+check('Mar 31 only: C registered at 11:59 PM (Sex not given)', lastDay.reg.total === 1 && lastDay.reg.female === 0 && lastDay.reg.not_given === 1, JSON.stringify(lastDay));
+const hiredOnlyData = (await report(adminT, '2001-03-20', '2001-03-20')).data;
+check('placed but not referred in the same period: percent is none when referred is 0', hiredOnlyData.placed.summary.total === 1 && hiredOnlyData.lmi.referred === 0 && hiredOnlyData.lmi.placed_percent_of_referred === null, JSON.stringify(hiredOnlyData.lmi));
 
-console.log('\n=== Report PDF ===');
+console.log('\n=== Download links ===');
 const ROOT = BASE.replace(/\/api$/, '');
-const link = await call('POST', '/admin/reports/sprs/pdf-link?from=2001-03-01&to=2001-03-31', adminT);
+const link = await call('POST', '/admin/reports/peso/link?from=2001-03-01&to=2001-03-31&format=pdf', adminT);
 check('PESO Admin gets a download link (2 minutes)', link.status === 200 && /^\/api\/admin\/reports\/file\//.test(link.data?.url) && link.data.expires_in === 120, JSON.stringify(link.data));
-check('employer cannot get a report link -> 403', (await call('POST', '/admin/reports/sprs/pdf-link?from=2001-03-01&to=2001-03-31', empT)).status === 403);
-check('job seeker cannot get a report link -> 403', (await call('POST', '/admin/reports/sprs/pdf-link?from=2001-03-01&to=2001-03-31', mariaT)).status === 403);
-check('no login -> 401', (await call('POST', '/admin/reports/sprs/pdf-link?from=2001-03-01&to=2001-03-31')).status === 401);
-check('bad period -> 400 (no link)', (await call('POST', '/admin/reports/sprs/pdf-link?from=2001-03-31&to=2001-03-01', adminT)).status === 400);
+check('employer cannot get a report link -> 403', (await call('POST', '/admin/reports/peso/link?from=2001-03-01&to=2001-03-31&format=pdf', empT)).status === 403);
+check('job seeker cannot get a report link -> 403', (await call('POST', '/admin/reports/peso/link?from=2001-03-01&to=2001-03-31&format=pdf', mariaT)).status === 403);
+check('no login -> 401', (await call('POST', '/admin/reports/peso/link?from=2001-03-01&to=2001-03-31&format=pdf')).status === 401);
+check('bad period -> 400 (no link)', (await call('POST', '/admin/reports/peso/link?from=2001-03-31&to=2001-03-01&format=pdf', adminT)).status === 400);
 const file = await fetch(ROOT + link.data.url);
-const bytes = Buffer.from(await file.arrayBuffer());
-const text = bytes.toString('latin1');
-check('the link downloads a PDF without a login header', file.status === 200 && file.headers.get('content-type') === 'application/pdf' && text.startsWith('%PDF-1.4'), `${file.status} ${file.headers.get('content-type')}`);
-check('file name names the period', /filename="PESO-Link-Report-2001-03-01-to-2001-03-31\.pdf"/.test(file.headers.get('content-disposition') || ''), file.headers.get('content-disposition'));
-check('the PDF ends properly (%%EOF) and has one page', /%%EOF\s*$/.test(text) && /\/Count 1 >>/.test(text));
-check('the PDF has the SPRS title, the period and the PESO', text.includes('(PESO STATISTICAL PERFORMANCE REPORTING SYSTEM)') && text.includes('(Period covered: March 1-31, 2001)') && text.includes('(Misamis Oriental)'));
-check('the PDF has the rows and the numbers (placement rate 50.0%)', text.includes('(Number of Job applicants placed)') && text.includes('(50.0%)') && text.includes('(Job applicants referred for training)'));
-check('the PDF says how many have not given their sex yet', /1 has not given/.test(text) && /sex yet/.test(text));
-check('the PDF has the signature lines', text.includes('(Prepared by:)') && text.includes('(Certified correct by:)'));
-check('the PDF has no names (totals only)', !/MARIA|ANA BAUTISTA|SANTOS|Report[a-d]/i.test(text));
-const xref = Number(text.match(/startxref\n(\d+)/)?.[1]);
-check('the cross-reference table is where the file says', text.slice(xref, xref + 4) === 'xref');
+check('the link downloads the PDF without a login header', file.status === 200 && file.headers.get('content-type') === 'application/pdf');
+check('the old SPRS report is gone (404)', (await call('GET', '/admin/reports/sprs?from=2001-03-01&to=2001-03-31', adminT)).status === 404
+  && (await call('POST', '/admin/reports/sprs/pdf-link?from=2001-03-01&to=2001-03-31', adminT)).status === 404);
 check('a broken code -> 401 with a plain message', (await fetch(`${ROOT}/api/admin/reports/file/not-a-code`)).status === 401);
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const reportKey = crypto.createHmac('sha256', String(process.env.JWT_SECRET)).update('report-pdf-download').digest();
-const expired = jwt.sign({ by: 1, from: '2001-03-01', to: '2001-03-31' }, reportKey, { audience: 'report-pdf', expiresIn: -10, algorithm: 'HS256' });
+const expired = jwt.sign({ by: 1, from: '2001-03-01', to: '2001-03-31', kind: 'peso', fmt: 'pdf' }, reportKey, { audience: 'report-pdf', expiresIn: -10, algorithm: 'HS256' });
 check('an expired code -> 401', (await fetch(`${ROOT}/api/admin/reports/file/${expired}`)).status === 401);
 check('a login token cannot be used as a report code -> 401', (await fetch(`${ROOT}/api/admin/reports/file/${adminT}`)).status === 401);
 const nsrpLink = (await call('POST', `/nsrp-pdf/link/${maria.id}`, adminT)).data?.url;
@@ -216,8 +176,8 @@ check('an NSRP download code cannot open a report -> 401', !!nsrpCode && (await 
 const reportCode = link.data.url.split('/').pop();
 check('a report code cannot open an NSRP form', (await fetch(`${ROOT}/api/nsrp-pdf/file/${reportCode}`)).status === 401);
 const employerUser = (await conn.query("SELECT id FROM users WHERE email = 'hr@techcorp.ph'"))[0][0].id;
-const forged = jwt.sign({ by: employerUser, from: '2001-03-01', to: '2001-03-31' }, reportKey, { audience: 'report-pdf', expiresIn: 60, algorithm: 'HS256' });
-check('a code naming a non-admin account -> 403', (await fetch(`${ROOT}/api/admin/reports/file/${forged}`)).status === 403);
+const oldSprs = jwt.sign({ by: (await conn.query("SELECT id FROM users WHERE email = 'admin@peso.gov.ph'"))[0][0].id, from: '2001-03-01', to: '2001-03-31' }, reportKey, { audience: 'report-pdf', expiresIn: 60, algorithm: 'HS256' });
+check('an old SPRS download code (from before the change) -> 401', (await fetch(`${ROOT}/api/admin/reports/file/${oldSprs}`)).status === 401);
 
 console.log('\n=== PESO\'s own reports (Registered and Referred, Placed, LMI) ===');
 const zlib = require('zlib');
@@ -263,13 +223,12 @@ check('summary registered: 2 (female 1, male 0, not given 1)',
   JSON.stringify(rr.summary.registered) === JSON.stringify({ male: 0, female: 1, not_given: 1, total: 2 }), JSON.stringify(rr.summary.registered));
 check('summary referred: 2 people (female 1 Maria, male 1 Ana)',
   JSON.stringify(rr.summary.referred) === JSON.stringify({ male: 1, female: 1, not_given: 0, total: 2 }), JSON.stringify(rr.summary.referred));
-check('same counts as the SPRS report', rr.summary.registered.total === pes.job_applicants_registered.total && rr.summary.referred.total === pes.job_applicants_referred.total);
 const pl = pm.data.placed;
 check('placed: Maria only (still Hired); Ana moved back is not placed', pl.rows.length === 1 && /^SANTOS, MARIA/.test(pl.rows[0].name), JSON.stringify(pl.rows));
 check('placed row: As/To = the job and company, date 03/20/2001 (Hired date, PH time)',
   pl.rows[0]?.placed_as === `REPORT TEST P1 ${stamp}` && /TECHCORP/.test(pl.rows[0].placed_to) && pl.rows[0].date === '03/20/2001', JSON.stringify(pl.rows[0]));
 check('placed row: Last Referred filled (the application was PESO-Referred)', pl.rows[0]?.last_referred_as === pl.rows[0]?.placed_as);
-check('placed summary: female 1, total 1 (= SPRS placed)', pl.summary.female === 1 && pl.summary.total === 1 && pl.summary.total === pes.job_applicants_placed.total);
+check('placed summary: female 1, total 1', pl.summary.female === 1 && pl.summary.total === 1);
 const aprPeso = (await peso(adminT, '2001-04-01', '2001-04-30')).data;
 check('April: Ana placed (P2), date 04/03/2001', aprPeso.placed.rows.length === 1 && /ANA/.test(aprPeso.placed.rows[0].name) && aprPeso.placed.rows[0].date === '04/03/2001');
 const lmi = pm.data.lmi;
@@ -335,9 +294,6 @@ const pdfXref = Number(pdfText.match(/startxref\n(\d+)/)?.[1]);
 check('PDF cross-reference table is where the file says', pdfText.slice(pdfXref, pdfXref + 4) === 'xref');
 const noSig = await fetch(`${ROOT}${(await pesoLink('xlsx', adminT)).data.url}`);
 check('no signer names: blank signature lines (download still works)', noSig.status === 200 && !unzipText(Buffer.from(await noSig.arrayBuffer()))['xl/worksheets/sheet1.xml'].includes('JUANA'));
-const sprsAgain = await fetch(`${ROOT}${(await call('POST', '/admin/reports/sprs/pdf-link?from=2001-03-01&to=2001-03-31', adminT)).data.url}`);
-const sprsText = Buffer.from(await sprsAgain.arrayBuffer()).toString('latin1');
-check('the SPRS PDF is unchanged (still its own one-page format)', sprsText.includes('(PESO STATISTICAL PERFORMANCE REPORTING SYSTEM)') && /\/Count 1 >>/.test(sprsText));
 const forgedPeso = jwt.sign({ by: employerUser, from: '2001-03-01', to: '2001-03-31', kind: 'peso', fmt: 'xlsx' }, reportKey, { audience: 'report-pdf', expiresIn: 60, algorithm: 'HS256' });
 check('a PESO report code naming a non-admin account -> 403', (await fetch(`${ROOT}/api/admin/reports/file/${forgedPeso}`)).status === 403);
 
