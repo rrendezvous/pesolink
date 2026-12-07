@@ -11,6 +11,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Card, StatusBadge, EmptyState } from '../../src/components/ui';
 import { api, getApiError } from '../../src/api/client';
 import { currentStatus, nsrpStatusMessage } from '../../src/utils/referral';
+import { section8SkillIds } from '../../src/utils/skills';
+import { formFromProfile } from '../../src/utils/nsrpProfile';
 import { Colors, Spacing, FontSize, Radius, Shadow, StatusColors } from '../../src/constants/theme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -20,7 +22,8 @@ const amber = StatusColors.needs_revision;
 export default function SeekerDashboard() {
   const router = useRouter();
   const [profile, setProfile] = useState<any>(null);
-  const [skills, setSkills] = useState<any[]>([]);
+  // Skills counted like the Profile's "Selected (N)": picked skills plus skills from Section VIII ticks.
+  const [skillCount, setSkillCount] = useState(0);
   const [requirements, setRequirements] = useState<any>(null);
   const [applications, setApplications] = useState<any[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -28,13 +31,19 @@ export default function SeekerDashboard() {
 
   const loadData = async () => {
     try {
-      const [pRes, aRes, nRes] = await Promise.all([
+      const [pRes, aRes, nRes, sRes] = await Promise.all([
         api.get('/job-seeker/profile'),
         api.get('/applications/my-applications'),
         api.get('/notifications'),
+        api.get('/skills'),
       ]);
       setProfile(pRes.data.profile);
-      setSkills(pRes.data.skills || []);
+      const picked = new Set<number>((pRes.data.skills || []).map((sk: any) => sk.id));
+      if (pRes.data.profile) {
+        const { fullData } = formFromProfile(pRes.data.profile);
+        for (const id of section8SkillIds(fullData, sRes.data.skills || []).keys()) picked.add(id);
+      }
+      setSkillCount(picked.size);
       setRequirements(pRes.data.referral_requirements || null);
       setApplications(aRes.data.applications || []);
       setUnreadCount(nRes.data.unread_count || 0);
@@ -134,7 +143,7 @@ export default function SeekerDashboard() {
         <Text style={styles.sectionTitle}>My Progress</Text>
         <View style={styles.statsRow}>
           <StatCard icon="document-text-outline" value={itemsText} label="NSRP items" onPress={() => router.push('/(seeker)/profile')} />
-          <StatCard icon="construct-outline" value={skills.length} label="Skills" onPress={() => router.push('/(seeker)/profile')} />
+          <StatCard icon="construct-outline" value={skillCount} label="Skills" onPress={() => router.push('/(seeker)/profile')} />
           <StatCard icon="checkmark-circle-outline" value={referredCount} label="PESO-Referred" onPress={() => router.push('/(seeker)/my-applications')} />
         </View>
 
