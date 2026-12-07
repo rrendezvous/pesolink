@@ -81,7 +81,7 @@ export default function AdminLayout() {
     const titles: Record<string, string> = {
       '/dashboard': 'Home', '/manage-job-seekers': 'NSRP Verification', '/monitor-apps': 'Referrals',
       '/manage-employers': 'Employers', '/monitor-jobs': 'Job Posts', '/reports': 'Reports', '/notifications': 'Alerts',
-      '/enrol-job-seeker': 'Enrol Walk-in Job Seeker', '/encode-nsrp': 'Encode NSRP Form', '/employer-approvals': 'Employer Approvals',
+      '/enrol-job-seeker': 'Enroll Walk-in Job Seeker', '/encode-nsrp': 'Encode NSRP Form', '/employer-approvals': 'Employer Approvals',
     };
     const name = titles[pathname || ''];
     document.title = name ? `${name} · PESO-Link MisOr` : 'PESO-Link MisOr';

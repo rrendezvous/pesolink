@@ -204,7 +204,12 @@ function buildReportPdf(r) {
 
 // ---------- PDF file ----------
 
-function writePdf(pages) {
+/**
+ * pages: arrays of drawing operators (A4 portrait), or { ops, w, h, left, right } for another page size.
+ * footerText: the small grey line at the bottom left of every page (with "Page x of y"); footer: false leaves both out.
+ * images: pictures (baseline RGB JPEG) every page can draw, e.g. [{ name: 'Im1', data, width, height }].
+ */
+function writePdf(pages, { footerText = 'PESO-Link MisOr - PESO report', title = 'PESO report', images = [], footer = true } = {}) {
   const objs = []; // 1-based object bodies
   const add = (body) => { objs.push(body); return objs.length; };
   const catalog = add(null);
@@ -212,19 +217,30 @@ function writePdf(pages) {
   const f1 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   const f2 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
   const f3 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>');
+  // Pictures (baseline JPEG, RGB): { name: 'Im1', data, width, height }; drawn with `/Im1 Do`.
+  const xobjects = images.map((im) => {
+    const obj = add(`<< /Type /XObject /Subtype /Image /Width ${im.width} /Height ${im.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.data.length} >>\nstream\n${im.data.toString('latin1')}\nendstream`);
+    return `/${im.name} ${obj} 0 R`;
+  });
+  const xobjectRes = xobjects.length ? ` /XObject << ${xobjects.join(' ')} >>` : '';
   const kids = [];
-  pages.forEach((ops, i) => {
-    const footer = [
-      `0.4 0.4 0.4 rg BT /F1 7.5 Tf ${LEFT} 36 Td ${pdfString('PESO-Link MisOr - PESO report')} Tj ET`,
-      `BT /F1 7.5 Tf ${n(RIGHT - widthOf(`Page ${i + 1} of ${pages.length}`, 7.5))} 36 Td ${pdfString(`Page ${i + 1} of ${pages.length}`)} Tj ET 0 0 0 rg`,
+  pages.forEach((page, i) => {
+    const ops = Array.isArray(page) ? page : page.ops;
+    const pw = page.w || W;
+    const ph = page.h || H;
+    const left = page.left || LEFT;
+    const right = page.right || RIGHT;
+    const footerOps = !footer ? [] : [
+      `0.4 0.4 0.4 rg BT /F1 7.5 Tf ${left} 36 Td ${pdfString(winAnsi(footerText))} Tj ET`,
+      `BT /F1 7.5 Tf ${n(right - widthOf(`Page ${i + 1} of ${pages.length}`, 7.5))} 36 Td ${pdfString(`Page ${i + 1} of ${pages.length}`)} Tj ET 0 0 0 rg`,
     ];
-    const content = Buffer.from([...ops, ...footer].join('\n'), 'latin1');
+    const content = Buffer.from([...ops, ...footerOps].join('\n'), 'latin1');
     const stream = add(`<< /Length ${content.length} >>\nstream\n${content.toString('latin1')}\nendstream`);
-    kids.push(add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${W} ${H}] /Contents ${stream} 0 R /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R /F3 ${f3} 0 R >> >> >>`));
+    kids.push(add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${pw} ${ph}] /Contents ${stream} 0 R /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R /F3 ${f3} 0 R >>${xobjectRes} >> >>`));
   });
   objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesObj} 0 R >>`;
   objs[pagesObj - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;
-  const info = add(`<< /Title ${pdfString('PESO report')} /Producer ${pdfString('PESO-Link MisOr')} >>`);
+  const info = add(`<< /Title ${pdfString(winAnsi(title))} /Producer ${pdfString('PESO-Link MisOr')} >>`);
 
   let out = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
   const offsets = [];
@@ -242,4 +258,4 @@ function writePdf(pages) {
 /** "PESO-Link-Report-2026-12-01-to-2026-12-31.pdf" */
 const reportFileName = (from, to) => `PESO-Link-Report-${from}${from === to ? '' : `-to-${to}`}.pdf`;
 
-module.exports = { buildReportPdf, reportFileName, wrap };
+module.exports = { buildReportPdf, reportFileName, wrap, writePdf, textWidth };

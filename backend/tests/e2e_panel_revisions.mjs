@@ -70,6 +70,18 @@ await conn.query('UPDATE uploaded_nsrp_forms SET ocr_confirmed = TRUE WHERE id =
 const h1 = (await call('GET', '/nsrp/scan-history', mariaT)).data;
 check('scan history: a confirmed scan counts', h1.confirmed_uploads === before + 1 && !!h1.last_confirmed_at, JSON.stringify(h1));
 check('admin count: +1 confirmed', (await call('GET', '/admin/stats', adminT)).data.scanned_nsrp_confirmed === s0.scanned_nsrp_confirmed + 1);
+// Job seeker list: form photo counts per job seeker (no need to open each one)
+const listPhotos = async () => (await call('GET', '/admin/job-seekers', adminT)).data.job_seekers;
+const seekersNow = await listPhotos();
+const mariaRow = seekersNow.find((s) => s.id === maria);
+const anaRow = seekersNow.find((s) => /ana\.bautista/.test(s.email));
+const [[mariaDb]] = await conn.query('SELECT COUNT(*) n, COALESCE(SUM(ocr_confirmed),0) c FROM uploaded_nsrp_forms WHERE job_seeker_id = ?', [maria]);
+check('list: Maria form photos = uploads and confirmed in the database', mariaRow?.nsrp_photo_count === Number(mariaDb.n) && mariaRow?.nsrp_photo_confirmed === Number(mariaDb.c) && mariaRow.nsrp_photo_count >= 1, JSON.stringify({ c: mariaRow?.nsrp_photo_count, k: mariaRow?.nsrp_photo_confirmed }));
+check('list: a job seeker with no uploads shows 0 / 0', anaRow?.nsrp_photo_count === 0 && anaRow?.nsrp_photo_confirmed === 0);
+check('list: no images in the list answer', !JSON.stringify(seekersNow).includes('data:image'));
+const up2 = await call('POST', '/nsrp/upload', mariaT, { image_base64: PNG });
+const mariaAfter = (await listPhotos()).find((s) => s.id === maria);
+check('list: a new unconfirmed upload adds 1 uploaded, confirmed unchanged', up2.status === 201 && mariaAfter.nsrp_photo_count === mariaRow.nsrp_photo_count + 1 && mariaAfter.nsrp_photo_confirmed === mariaRow.nsrp_photo_confirmed);
 check("another job seeker's history is separate", (await call('GET', '/nsrp/scan-history', anaT)).data.confirmed_uploads === 0);
 check('employer cannot read scan history -> 403', (await call('GET', '/nsrp/scan-history', empT)).status === 403);
 check('no login -> 401', (await call('GET', '/nsrp/scan-history')).status === 401);

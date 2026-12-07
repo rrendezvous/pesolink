@@ -54,6 +54,20 @@ which today only happens for requests from the older referral flow (before mid-O
 | Active employers | Approved employers with an active account, **as of the day the report is made** (not a period count). |
 | Active job posts | Job posts still accepting applications, **as of the day the report is made** (same rule as the Admin Home, so both always agree; it uses the server's date, so on a UTC server a post closing "today" still counts as active until 8:00 AM Philippine time). |
 
+## PESO's own reports (Excel and PDF, added 2026-12-07)
+From the three October 2025 files PESO shared (Registered and Referred, Placed, LMI analysis). Same period and counting rules as above.
+- **Registered and Referred list:** everyone registered OR referred in the period, one row per person, sorted by name.
+  Name = SURNAME, FIRST MIDDLE SUFFIX. Address = city, province. Skills = Preferred Occupation. Age = on the last day of
+  the period. Any blank or N/A cell shows "-" (PESO said so); Years of Experience 0 also shows "-". Referred As / To = every PESO-Referred job in the period
+  (job title / company), one per line. Summary: people by sex (NOT GIVEN appears only when someone has no sex yet).
+- **Placed list:** one row per application still Hired whose latest Hired change is in the period; Date = that day
+  (mm/dd/yyyy, Philippine time). Last Referred As / To is filled when the application was PESO-Referred. Summary counts people.
+- **LMI:** registered by sex (% of all registered), by age group (15-24, 25-34, 35-44, 45-54, 55-64, 65 and above,
+  Not given; "Below 15" only if any), vacancies solicited, referred, placed, placed out of referred (%).
+- **Not recorded (left out):** Local / Overseas / Government split, TUPAD and other programs, the written analysis and
+  activities (blank boxes for PESO). The Province seal is in the header (PESO approved it).
+- **To ask PESO:** is the PSA occupation name OK in the "Skills" column, or do they prefer short titles.
+
 ## Questions for PESO (visit)
 
 1. Do you use the DOLE SPRS form? Can we get a blank copy of the current version?

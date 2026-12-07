@@ -214,7 +214,7 @@ export default function NsrpVerification() {
           <View style={webActions.header}>
             <Button
               testID="enrol-walk-in"
-              title="+ Enrol Walk-in Job Seeker"
+              title="+ Enroll Walk-in Job Seeker"
               variant="secondary"
               onPress={() => router.push('/(admin)/enrol-job-seeker')}
             />
@@ -227,7 +227,7 @@ export default function NsrpVerification() {
         {!wide && (
           <Button
             testID="enrol-walk-in"
-            title="+ Enrol Walk-in Job Seeker"
+            title="+ Enroll Walk-in Job Seeker"
             variant="secondary"
             onPress={() => router.push('/(admin)/enrol-job-seeker')}
             style={{ marginBottom: Spacing.sm }}
@@ -269,6 +269,15 @@ export default function NsrpVerification() {
                 <View style={{ marginTop: Spacing.sm }}>
                   <Row left="Location" right={`${item.city || ''} ${item.province || ''}`.trim() || 'N/A'} />
                   <Row left="Required Items" right={item.profile_completed ? 'Complete' : 'Incomplete'} />
+                  {/* Uploaded NSRP form photos, so PESO need not open each job seeker to find out. */}
+                  <View testID={`seeker-photos-${item.id}`}>
+                    <Row
+                      left="Form Photos"
+                      right={item.nsrp_photo_count
+                        ? `${item.nsrp_photo_count} uploaded, ${item.nsrp_photo_confirmed} confirmed`
+                        : 'None'}
+                    />
+                  </View>
                   {!!item.nsrp_submitted_at && needsAction && (
                     <Row left="Submitted" right={new Date(item.nsrp_submitted_at).toLocaleDateString()} />
                   )}

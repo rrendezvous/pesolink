@@ -219,6 +219,128 @@ const employerUser = (await conn.query("SELECT id FROM users WHERE email = 'hr@t
 const forged = jwt.sign({ by: employerUser, from: '2001-03-01', to: '2001-03-31' }, reportKey, { audience: 'report-pdf', expiresIn: 60, algorithm: 'HS256' });
 check('a code naming a non-admin account -> 403', (await fetch(`${ROOT}/api/admin/reports/file/${forged}`)).status === 403);
 
+console.log('\n=== PESO\'s own reports (Registered and Referred, Placed, LMI) ===');
+const zlib = require('zlib');
+/** Text of each file inside an .xlsx (zip) answer. */
+function unzipText(buf) {
+  const files = {};
+  let at = 0;
+  while (buf.readUInt32LE(at) === 0x04034b50) {
+    const method = buf.readUInt16LE(at + 8);
+    const size = buf.readUInt32LE(at + 18);
+    const nameLen = buf.readUInt16LE(at + 26);
+    const extraLen = buf.readUInt16LE(at + 28);
+    const name = buf.slice(at + 30, at + 30 + nameLen).toString('utf8');
+    const data = buf.slice(at + 30 + nameLen + extraLen, at + 30 + nameLen + extraLen + size);
+    files[name] = (method === 8 ? zlib.inflateRawSync(data) : data).toString('utf8');
+    at += 30 + nameLen + extraLen + size;
+  }
+  return files;
+}
+const peso = (token, from, to) => call('GET', `/admin/reports/peso?from=${from}&to=${to}`, token);
+check('employer cannot open PESO reports -> 403', (await peso(empT, '2001-03-01', '2001-03-31')).status === 403);
+check('job seeker cannot open PESO reports -> 403', (await peso(mariaT, '2001-03-01', '2001-03-31')).status === 403);
+check('PESO reports: bad period -> 400', (await peso(adminT, '2001-03-31', '2001-03-01')).status === 400);
+const beforePeso = await countRows();
+const pm = await peso(adminT, '2001-03-01', '2001-03-31');
+check('PESO reports answer 200', pm.status === 200, JSON.stringify(pm.data)?.slice(0, 300));
+check('PESO reports change nothing', JSON.stringify(beforePeso) === JSON.stringify(await countRows()));
+check('title "For the Month of March 2001" (whole month)', pm.data.period.title === 'For the Month of March 2001', pm.data.period.title);
+check('a custom range says "For the Period ..."', (await peso(adminT, '2001-03-05', '2001-03-20')).data.period.title === 'For the Period March 5-20, 2001');
+check('office header copied from PESO\'s file', pm.data.office.province === 'PROVINCE OF MISAMIS ORIENTAL' && pm.data.office.office === 'PUBLIC EMPLOYMENT SERVICES OFFICE');
+const rr = pm.data.registered_referred;
+check('list: A and C (registered) + Maria and Ana (referred) = 4 rows', rr.rows.length === 4, JSON.stringify(rr.rows.map((r) => r.name)));
+const rowOf = (re) => rr.rows.find((r) => re.test(r.name));
+const rowA = rowOf(/REPORTA/);
+check('name as SURNAME, FIRST (PESO\'s format)', rowA?.name === 'TEST, REPORTA', rowA?.name);
+check('A: registered, not referred, Sex F', rowA?.registered === true && rowA.referred_as.length === 0 && rowA.sex === 'F');
+check('C: Sex blank (not given yet), age blank (no date of birth)', rowOf(/REPORTC/)?.sex === '' && rowOf(/REPORTC/)?.age === null);
+const rowM = rowOf(/^SANTOS, MARIA/);
+check('Maria: referred (not registered in March) as P1 to TECHCORP',
+  rowM?.registered === false && rowM.referred_as[0] === `REPORT TEST P1 ${stamp}` && /TECHCORP/.test(rowM.referred_to[0]), JSON.stringify(rowM));
+check('Ana: only the March referral (the April one is left out)', rowOf(/ANA/)?.referred_as.length === 1);
+check('summary registered: 2 (female 1, male 0, not given 1)',
+  JSON.stringify(rr.summary.registered) === JSON.stringify({ male: 0, female: 1, not_given: 1, total: 2 }), JSON.stringify(rr.summary.registered));
+check('summary referred: 2 people (female 1 Maria, male 1 Ana)',
+  JSON.stringify(rr.summary.referred) === JSON.stringify({ male: 1, female: 1, not_given: 0, total: 2 }), JSON.stringify(rr.summary.referred));
+check('same counts as the SPRS report', rr.summary.registered.total === pes.job_applicants_registered.total && rr.summary.referred.total === pes.job_applicants_referred.total);
+const pl = pm.data.placed;
+check('placed: Maria only (still Hired); Ana moved back is not placed', pl.rows.length === 1 && /^SANTOS, MARIA/.test(pl.rows[0].name), JSON.stringify(pl.rows));
+check('placed row: As/To = the job and company, date 03/20/2001 (Hired date, PH time)',
+  pl.rows[0]?.placed_as === `REPORT TEST P1 ${stamp}` && /TECHCORP/.test(pl.rows[0].placed_to) && pl.rows[0].date === '03/20/2001', JSON.stringify(pl.rows[0]));
+check('placed row: Last Referred filled (the application was PESO-Referred)', pl.rows[0]?.last_referred_as === pl.rows[0]?.placed_as);
+check('placed summary: female 1, total 1 (= SPRS placed)', pl.summary.female === 1 && pl.summary.total === 1 && pl.summary.total === pes.job_applicants_placed.total);
+const aprPeso = (await peso(adminT, '2001-04-01', '2001-04-30')).data;
+check('April: Ana placed (P2), date 04/03/2001', aprPeso.placed.rows.length === 1 && /ANA/.test(aprPeso.placed.rows[0].name) && aprPeso.placed.rows[0].date === '04/03/2001');
+const lmi = pm.data.lmi;
+check('LMI registered: 2, female 50.00%, male 0%', lmi.registered.total === 2 && lmi.registered.female_percent === 50 && lmi.registered.male_percent === 0, JSON.stringify(lmi.registered));
+check('LMI age groups: 6 PSA groups + Not given 2 (no dates of birth)', lmi.age_groups.length === 7 && lmi.age_groups[6].label === 'Not given' && lmi.age_groups[6].total === 2, JSON.stringify(lmi.age_groups));
+check('LMI vacancies solicited: 3 from 1 post', lmi.vacancies_solicited.total === 3 && lmi.vacancies_solicited.job_posts === 1);
+check('LMI placed out of referred: 1 / 2 = 50%', lmi.referred === 2 && lmi.placed === 1 && lmi.placed_percent_of_referred === 50);
+const emptyPeso = (await peso(adminT, '1999-01-01', '1999-01-31')).data;
+check('empty period: no rows, zero totals, percent none', emptyPeso.registered_referred.rows.length === 0 && emptyPeso.placed.rows.length === 0 && emptyPeso.lmi.placed_percent_of_referred === null);
+
+// Age: counted on the last day of the period
+await conn.query("UPDATE job_seekers SET date_of_birth = '1980-03-31' WHERE id = ?", [regs[0].id]);
+const ageRow = (await peso(adminT, '2001-03-01', '2001-03-31')).data.registered_referred.rows.find((r) => /REPORTA/.test(r.name));
+const ageRow2 = (await peso(adminT, '2001-03-01', '2001-03-30')).data.registered_referred.rows.find((r) => /REPORTA/.test(r.name));
+check('age on the last day: 21 on Mar 31 (birthday), 20 on Mar 30', ageRow?.age === 21 && ageRow2?.age === 20, `${ageRow?.age} ${ageRow2?.age}`);
+
+const pesoLink = (fmt, token = adminT, body = {}) => call('POST', `/admin/reports/peso/link?from=2001-03-01&to=2001-03-31&format=${fmt}`, token, body);
+check('PESO report link: employer -> 403', (await pesoLink('xlsx', empT)).status === 403);
+check('PESO report link: no login -> 401', (await pesoLink('xlsx', null)).status === 401);
+check('PESO report link: unknown format -> 400', (await pesoLink('docx')).status === 400);
+const signers = { prepared: { name: 'Juana Dela Cruz', position: 'Administrative Aide I' }, noted: { name: `Ana\u0007 ${'x'.repeat(200)}`, position: '' } };
+const xl = await pesoLink('xlsx', adminT, signers);
+const xlFile = await fetch(`${ROOT}${xl.data.url}`);
+const xlBuf = Buffer.from(await xlFile.arrayBuffer());
+check('Excel download: xlsx type, zip file, .xlsx name',
+  xlFile.status === 200 && /spreadsheetml/.test(xlFile.headers.get('content-type')) && xlBuf.slice(0, 2).toString() === 'PK'
+  && /filename="PESO-Reports-2001-03-01-to-2001-03-31\.xlsx"/.test(xlFile.headers.get('content-disposition') || ''), xlFile.headers.get('content-disposition'));
+const parts = unzipText(xlBuf);
+check('Excel has the workbook parts and 3 sheets', !!parts['[Content_Types].xml'] && !!parts['xl/workbook.xml'] && !!parts['xl/styles.xml']
+  && ['sheet1', 'sheet2', 'sheet3'].every((n) => !!parts[`xl/worksheets/${n}.xml`]), Object.keys(parts).join(','));
+check('sheet names: Registered and Referred, Placed, LMI', /name="Registered and Referred"/.test(parts['xl/workbook.xml']) && /name="Placed"/.test(parts['xl/workbook.xml']) && /name="LMI"/.test(parts['xl/workbook.xml']));
+const s1 = parts['xl/worksheets/sheet1.xml'];
+check('sheet 1: PESO title, month, 12 column headings, Referred As/To', s1.includes('JOB APPLICANTS REGISTERED AND REFERRED') && s1.includes('For the Month of March 2001')
+  && s1.includes('Names of Applicants') && s1.includes('Educational Qualification') && s1.includes('Referred As') && s1.includes('Referred To'));
+check('sheet 1: names and the referral job', s1.includes('TEST, REPORTA') && s1.includes(`REPORT TEST P1 ${stamp}`));
+const rowC = (s1.match(/<row [^>]*>(?:(?!<\/row>).)*TEST, REPORTC(?:(?!<\/row>).)*<\/row>/) || [''])[0];
+check('blank answers show "-" (as PESO writes them): C has no address, skills, age, sex and more', (rowC.match(/>-<\/t>/g) || []).length >= 8, rowC.slice(0, 300));
+check('sheet 1: totals are SUM formulas (editable)', /<f>SUM\(H\d+:H\d+\)<\/f><v>2<\/v>/.test(s1) && /<f>SUM\(I\d+:I\d+\)<\/f><v>2<\/v>/.test(s1));
+check('sheet 1: Prepared by name in capitals + position', s1.includes('Prepared by:') && s1.includes('JUANA DELA CRUZ') && s1.includes('Administrative Aide I'));
+check('signature text cleaned: control character removed, at most 80 characters', !s1.includes('\u0007') && /<t xml:space="preserve">ANA X{76}<\/t>/.test(s1));
+check('Folio landscape page setup (as PESO\'s file)', /paperSize="14" orientation="landscape"/.test(s1));
+const s2 = parts['xl/worksheets/sheet2.xml'];
+check('sheet 2: LAST REFERRED / PLACED / DATE and Maria\'s row', s2.includes('LAST REFERRED') && s2.includes('PLACED') && s2.includes('DATE') && s2.includes('03/20/2001') && /SANTOS, MARIA/.test(s2));
+check('sheet 3: LMI sections + empty analysis boxes + activities table', parts['xl/worksheets/sheet3.xml'].includes('JOB VACANCIES SOLICITED')
+  && parts['xl/worksheets/sheet3.xml'].includes('Analysis A.') && parts['xl/worksheets/sheet3.xml'].includes('ACTIVITIES/PROGRAMS IMPLEMENTED'));
+const merges = [...s1.matchAll(/<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"\/>/g)].map((m) => [m[1], +m[2], m[3], +m[4]]);
+const overlap = merges.some((a, i) => merges.some((b, j) => j > i && a[1] <= b[3] && b[1] <= a[3] && a[0] <= b[2] && b[0] <= a[2]));
+check('no overlapping merged cells (Excel would refuse the file)', merges.length > 10 && !overlap);
+const pdfLink = await pesoLink('pdf', adminT, signers);
+const pdfFile = await fetch(`${ROOT}${pdfLink.data.url}`);
+const pdfText = Buffer.from(await pdfFile.arrayBuffer()).toString('latin1');
+check('PDF download: PESO layout, 3 pages, .pdf name', pdfFile.status === 200 && pdfText.startsWith('%PDF-1.4') && /\/Count 3 >>/.test(pdfText)
+  && /filename="PESO-Reports-2001-03-01-to-2001-03-31\.pdf"/.test(pdfFile.headers.get('content-disposition') || ''));
+check('PDF has the titles, the month, a name and the signer', pdfText.includes('(JOB APPLICANTS REGISTERED AND REFERRED)') && pdfText.includes('(JOB APPLICANTS PLACED)')
+  && pdfText.includes('(LABOR MARKET INFORMATION UPDATES)') && pdfText.includes('(For the Month of March 2001)') && pdfText.includes('(TEST, REPORTA)') && pdfText.includes('(JUANA DELA CRUZ)'));
+check('Excel: the Province seal picture on sheets 1 and 2 (as in PESO files)', !!parts['xl/media/image1.jpeg'] && !!parts['xl/media/image2.jpeg']
+  && /<drawing r:id="rId1"\/>/.test(s1) && !!parts['xl/drawings/drawing1.xml'] && !parts['xl/drawings/drawing3.xml']);
+check('Excel: no extra notes (only what the PESO format has)', !Object.keys(parts).filter((k) => k.startsWith('xl/worksheets/sheet')).some((k) => /Note:|PESO-Link|to be written/.test(parts[k])));
+check('PDF: blank answers show "-"', pdfText.includes('(-) Tj'));
+check('PDF: the seal picture, no footer line, no notes', /\/Subtype \/Image .*\/Filter \/DCTDecode/.test(pdfText) && /\/Im1 Do/.test(pdfText)
+  && !pdfText.includes('(PESO-Link MisOr - PESO') && !/\(Page \d of \d\)/.test(pdfText) && !pdfText.includes('(Note:'));
+const pdfXref = Number(pdfText.match(/startxref\n(\d+)/)?.[1]);
+check('PDF cross-reference table is where the file says', pdfText.slice(pdfXref, pdfXref + 4) === 'xref');
+const noSig = await fetch(`${ROOT}${(await pesoLink('xlsx', adminT)).data.url}`);
+check('no signer names: blank signature lines (download still works)', noSig.status === 200 && !unzipText(Buffer.from(await noSig.arrayBuffer()))['xl/worksheets/sheet1.xml'].includes('JUANA'));
+const sprsAgain = await fetch(`${ROOT}${(await call('POST', '/admin/reports/sprs/pdf-link?from=2001-03-01&to=2001-03-31', adminT)).data.url}`);
+const sprsText = Buffer.from(await sprsAgain.arrayBuffer()).toString('latin1');
+check('the SPRS PDF is unchanged (still its own one-page format)', sprsText.includes('(PESO STATISTICAL PERFORMANCE REPORTING SYSTEM)') && /\/Count 1 >>/.test(sprsText));
+const forgedPeso = jwt.sign({ by: employerUser, from: '2001-03-01', to: '2001-03-31', kind: 'peso', fmt: 'xlsx' }, reportKey, { audience: 'report-pdf', expiresIn: 60, algorithm: 'HS256' });
+check('a PESO report code naming a non-admin account -> 403', (await fetch(`${ROOT}/api/admin/reports/file/${forgedPeso}`)).status === 403);
+
 await conn.end();
 console.log(`\nReports: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
