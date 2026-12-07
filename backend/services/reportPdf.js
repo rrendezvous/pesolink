@@ -18,7 +18,15 @@ function wrap(text, size, width, bold = false) {
   const words = winAnsi(text).split(' ').filter(Boolean);
   const lines = [];
   let cur = '';
-  for (const word of words) {
+  for (let word of words) {
+    // A word wider than the column (e.g. a long number) is cut so it stays inside the column
+    while (textWidth(word, size, bold) > width && word.length > 1) {
+      let n = word.length - 1;
+      while (n > 1 && textWidth(word.slice(0, n), size, bold) > width) n -= 1;
+      if (cur) { lines.push(cur); cur = ''; }
+      lines.push(word.slice(0, n));
+      word = word.slice(n);
+    }
     const next = cur ? `${cur} ${word}` : word;
     if (cur && textWidth(next, size, bold) > width) { lines.push(cur); cur = word; } else cur = next;
   }

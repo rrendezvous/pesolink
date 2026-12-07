@@ -3,11 +3,11 @@
 //   1. Job Applicants Registered and Referred  (list + GENDER / REGISTERED / REFERRED summary)
 //   2. Job Applicants Placed                   (list + GENDER / PLACED summary; placed = Hired in PESO-Link)
 //   3. Labor Market Information (LMI) numbers  (registered by sex and age group, vacancies, placed)
-// Only what PESO-Link records is filled in. Not recorded (left out): Local / Overseas / Government split,
-// TUPAD and other programs, PESO's written analysis and activities.
-// Counting rules (docs/REPORTS_COUNTING_RULES.md):
-//   registered = job seeker account made in the period; referred = a PESO-Referred entry in the period;
-//   placed = an application still Hired whose latest Hired change is in the period. People are counted once.
+// Counting rules (docs/REPORTS_COUNTING_RULES.md), as PESO explained them (2026-12-08):
+//   Registered and Referred = job seekers PESO has verified ("registered") who were referred in the period
+//   (only PESO-Verified job seekers can be referred). One row per person with every referral in the period;
+//   REGISTERED counts the people, REFERRED counts the referrals (a person can be referred more than once).
+//   Placed = an application still Hired whose latest Hired change is in the period.
 // Read-only: every query here is a SELECT.
 // ============================================================
 
@@ -73,21 +73,6 @@ const PERSON_COLUMNS = `js.id, js.first_name, js.middle_name, js.last_name, d.su
 async function buildPesoReports(queryable, period) {
   const range = [period.startSec, period.endSec];
 
-  // Registered in the period (deactivated accounts still count)
-  const [registered] = await queryable.query(
-    `SELECT ${PERSON_COLUMNS}
-     FROM users u JOIN job_seekers js ON js.user_id = u.id
-     LEFT JOIN job_seeker_nsrp_details d ON d.job_seeker_id = js.id
-     WHERE u.role = 'job_seeker' AND UNIX_TIMESTAMP(u.created_at) >= ? AND UNIX_TIMESTAMP(u.created_at) < ?`,
-    range
-  );
-  // Job seeker accounts without a profile row (should not happen) still count in the totals
-  const [[regAll]] = await queryable.query(
-    `SELECT COUNT(*) AS total FROM users u
-     WHERE u.role = 'job_seeker' AND UNIX_TIMESTAMP(u.created_at) >= ? AND UNIX_TIMESTAMP(u.created_at) < ?`,
-    range
-  );
-
   // PESO-Referred entries in the period: one per application (the latest entry in the period)
   const [referrals] = await queryable.query(
     `SELECT ${PERSON_COLUMNS}, jp.job_title, e.company_name, r.referred_at
@@ -135,7 +120,7 @@ async function buildPesoReports(queryable, period) {
     range
   );
 
-  // ---- 1. Registered and Referred: everyone registered OR referred in the period, one row each ----
+  // ---- 1. Registered and Referred: verified job seekers referred in the period, one row each ----
   const people = new Map();
   const personRow = (p) => ({
     job_seeker_id: p.id,
@@ -148,16 +133,11 @@ async function buildPesoReports(queryable, period) {
     education: upper(p.education_level),
     years_experience: num(p.years_of_experience) > 0 ? num(p.years_of_experience) : null,
     employment_status: upper(p.employment_status),
-    registered: false,
+    registered: true,
     referred_as: [],
     referred_to: [],
     gender: p.gender || null,
   });
-  for (const p of registered) {
-    const row = personRow(p);
-    row.registered = true;
-    people.set(p.id, row);
-  }
   for (const r of referrals) {
     if (!people.has(r.id)) people.set(r.id, personRow(r));
     const row = people.get(r.id);
@@ -177,11 +157,9 @@ async function buildPesoReports(queryable, period) {
     }
     return out;
   };
-  const regSummary = bySex(listRows, (r) => r.registered);
-  // Accounts with no profile row: not in the list, but still registered (sex not given)
-  const missing = num(regAll.total) - regSummary.total;
-  if (missing > 0) { regSummary.not_given += missing; regSummary.total += missing; }
-  const refSummary = bySex(listRows, (r) => r.referred_as.length > 0);
+  const regSummary = bySex(listRows, () => true);
+  // REFERRED counts referrals: a person referred to two jobs counts twice
+  const refSummary = bySex(referrals, () => true);
 
   // ---- 2. Placed (one row per hired application; summary counts people) ----
   const placedList = placedRows.map((p) => {
@@ -202,7 +180,7 @@ async function buildPesoReports(queryable, period) {
   const placedSummary = bySex([...placedPeople.values()], () => true);
 
   // ---- 3. LMI numbers ----
-  const regPeople = listRows.filter((r) => r.registered);
+  const regPeople = listRows;
   const ageGroups = AGE_GROUPS.map((g) => ({
     label: g.label,
     total: regPeople.filter((r) => r.age !== null && r.age >= g.min && r.age <= g.max).length,
@@ -244,11 +222,6 @@ async function buildPesoReports(queryable, period) {
       placed: placedSummary.total,
       placed_percent_of_referred: pct(placedSummary.total, refSummary.total),
     },
-    notes: [
-      'Placed = the employer marked the application Hired in PESO-Link (still Hired, Hired in this period).',
-      'Skills column = the job seeker\'s Preferred Occupation from the NSRP form.',
-      'Age is counted on the last day of the period.',
-    ],
   };
 }
 
