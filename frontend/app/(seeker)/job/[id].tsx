@@ -3,7 +3,7 @@
 // ============================================================
 import React, { useCallback, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform,
+  View, Text, StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform, BackHandler,
 } from 'react-native';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { Button, Input, Card, StatusBadge, EmptyState, Row, BackLink } from '../../../src/components/ui';
@@ -14,9 +14,23 @@ import { Colors, Spacing, FontSize, Radius, StatusColors } from '../../../src/co
 
 const amber = StatusColors.needs_revision;
 
+// Where Back returns to. Job Details is a hidden tab, so the tab navigator's own Back would go to Home.
+const BACK_TO = {
+  jobs: '/(seeker)/jobs',
+  apps: '/(seeker)/my-applications',
+  home: '/(seeker)/dashboard',
+} as const;
+
 export default function JobDetails() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const router = useRouter();
+  const backTo = BACK_TO[(from as keyof typeof BACK_TO) || 'jobs'] || BACK_TO.jobs;
+  const goBack = useCallback(() => router.navigate(backTo), [router, backTo]);
+  // Android Back button: same place as the Back link.
+  useFocusEffect(useCallback(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { goBack(); return true; });
+    return () => sub.remove();
+  }, [goBack]));
   const [job, setJob] = useState<any>(null);
   const [match, setMatch] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -120,7 +134,7 @@ export default function JobDetails() {
           <BackLink
             testID="job-back"
             label="Back"
-            onPress={() => (router.canGoBack() ? router.back() : router.navigate('/(seeker)/jobs'))}
+            onPress={goBack}
           />
           <Text style={styles.kicker}>PESO-Link MisOr</Text>
           <Text style={styles.headerTitle}>Job Details</Text>

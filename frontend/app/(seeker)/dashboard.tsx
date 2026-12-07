@@ -157,7 +157,7 @@ export default function SeekerDashboard() {
         ) : (
           <Card style={styles.applicationsCard}>
             {applications.slice(0, 3).map((a) => (
-              <TouchableOpacity key={a.id} onPress={() => router.push(`/(seeker)/job/${a.job_post_id}`)} testID={`app-card-${a.id}`} style={styles.applicationItem}>
+              <TouchableOpacity key={a.id} onPress={() => router.push(`/(seeker)/job/${a.job_post_id}?from=home`)} testID={`app-card-${a.id}`} style={styles.applicationItem}>
                 <View style={styles.companyMark}>
                   <Text style={styles.companyMarkText}>{(a.company_name || 'P').charAt(0).toUpperCase()}</Text>
                 </View>

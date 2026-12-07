@@ -151,6 +151,10 @@ check('admin updates employer details', r.status === 200 && r.data.employer.cont
 check('employer notified of update', await hasNotif(north, 'Company Details Updated'));
 check('blank company name rejected', (await call('PUT', `/admin/employers/${northEmp.id}`, admin, { company_name: ' ' })).status === 400);
 check('bad company size rejected', (await call('PUT', `/admin/employers/${northEmp.id}`, admin, { company_size: 'huge' })).status === 400);
+check('create employer with a bad company size: 400, not 500',
+  (await call('POST', '/admin/employers', admin, { email: 'size.check@example.com', password: 'Test@123', company_name: 'Size Check Co', company_size: 'huge' })).status === 400);
+check('employer profile with a bad company size: 400',
+  (await call('POST', '/employer/profile', tech, { company_size: 'huge' })).status === 400);
 
 console.log('Email format checks');
 check('admin cannot create an employer with an invalid email',

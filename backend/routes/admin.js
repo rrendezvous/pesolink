@@ -73,6 +73,9 @@ router.post('/employers', async (req, res) => {
   if (typeof password !== 'string' || password.length < 6) {
     return res.status(400).json({ error: 'Password must be at least 6 characters' });
   }
+  if (company_size && !['small', 'medium', 'large'].includes(company_size)) {
+    return res.status(400).json({ error: 'Company size must be small, medium, or large' });
+  }
 
   const bcrypt = require('bcryptjs');
   const conn = await db.getConnection();
@@ -506,7 +509,7 @@ router.put('/job-seekers/:id/nsrp-status', async (req, res) => {
       ],
       needs_revision: [
         'NSRP Profile Needs Revision',
-        `PESO Misamis Oriental returned your NSRP profile. What to fix: ${reason}. Update your profile and submit it again.`,
+        `PESO Misamis Oriental returned your NSRP profile. What to fix: ${String(reason).trim().replace(/[.!?]+$/, '')}. Update your profile and submit it again.`,
       ],
     }[next];
     await notify(conn, seeker.user_id, message[0], message[1], 'nsrp_review', seeker.id, 'job_seeker');

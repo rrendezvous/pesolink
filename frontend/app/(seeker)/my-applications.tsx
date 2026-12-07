@@ -63,7 +63,7 @@ export default function MyApplications() {
   const viewJob = () => {
     const jobId = detail?.application?.job_post_id;
     closeDetail();
-    if (jobId) router.push(`/(seeker)/job/${jobId}`);
+    if (jobId) router.push(`/(seeker)/job/${jobId}?from=apps`);
   };
 
   return (

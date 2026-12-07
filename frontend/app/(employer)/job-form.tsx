@@ -9,6 +9,7 @@ import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { Button, Input, Card, Chip, BackLink } from '../../src/components/ui';
 import { api, getApiError } from '../../src/api/client';
 import { todayKey } from '../../src/utils/jobs';
+import { isoToMdy, maskMdy, mdyToIso } from '../../src/utils/dates';
 import { findSkillNamesInText, orderSkillCategories } from '../../src/utils/skills';
 import { Colors, Spacing, FontSize, Radius } from '../../src/constants/theme';
 
@@ -68,7 +69,7 @@ export default function JobForm() {
             vacancies: String(job.vacancies || 1),
             requirements: job.requirements || '',
             application_email: job.application_email || '',
-            closing_date: job.closing_date ? String(job.closing_date).slice(0, 10) : '',
+            closing_date: job.closing_date ? isoToMdy(String(job.closing_date).slice(0, 10)) : '',
           });
           setSelectedSkills(new Set((job.required_skills || []).map((s: any) => s.id)));
         }
@@ -120,7 +121,13 @@ export default function JobForm() {
       Alert.alert('Check Salary', 'Salary Min cannot be higher than Salary Max.');
       return;
     }
-    if (!isEdit && form.closing_date.trim() && form.closing_date.trim() < todayKey()) {
+    // The closing date is typed as mm/dd/yyyy (like the other dates in the app) and sent as YYYY-MM-DD.
+    const closingIso = form.closing_date.trim() ? mdyToIso(form.closing_date) : null;
+    if (form.closing_date.trim() && !closingIso) {
+      Alert.alert('Check Closing Date', 'Enter the closing date as mm/dd/yyyy, for example 12/31/2026, or leave it blank.');
+      return;
+    }
+    if (!isEdit && closingIso && closingIso < todayKey()) {
       Alert.alert('Check Closing Date', 'The closing date cannot be in the past.');
       return;
     }
@@ -140,7 +147,7 @@ export default function JobForm() {
       vacancies: parseInt(form.vacancies, 10) || 1,
       requirements: form.requirements,
       application_email: form.application_email.trim(),
-      closing_date: form.closing_date || null,
+      closing_date: closingIso,
       required_skills: Array.from(selectedSkills).map((id) => ({ skill_id: id, required_level: 'beginner' })),
     };
 
@@ -260,7 +267,7 @@ export default function JobForm() {
               </View>
             </View>
 
-            <Input testID="job-close" label="Closing Date (YYYY-MM-DD)" value={form.closing_date} onChangeText={(v) => setField('closing_date', v)} placeholder="optional" />
+            <Input testID="job-close" label="Closing Date (mm/dd/yyyy)" value={form.closing_date} onChangeText={(v) => setField('closing_date', maskMdy(v))} placeholder="mm/dd/yyyy (optional)" keyboardType="number-pad" />
           </Card>
 
           <Card style={styles.sectionCard}>
