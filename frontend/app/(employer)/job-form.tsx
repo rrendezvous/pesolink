@@ -13,6 +13,8 @@ import { findSkillNamesInText, orderSkillCategories } from '../../src/utils/skil
 import { Colors, Spacing, FontSize, Radius } from '../../src/constants/theme';
 
 const JOB_TYPES = ['full-time', 'part-time', 'contract', 'temporary'];
+// "full-time" -> "Full-Time", the same casing the job lists use (the saved value stays lowercase).
+const typeLabel = (t: string) => t.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('-');
 const BLANK_FORM = {
   job_title: '', job_description: '', job_type: 'full-time',
   salary_min: '', salary_max: '', location: 'Cagayan de Oro City',
@@ -241,7 +243,7 @@ export default function JobForm() {
             <Text style={styles.label}>Job Type</Text>
             <View style={styles.chipWrap}>
               {JOB_TYPES.map((t) => (
-                <Chip key={t} testID={`type-${t}`} label={t} active={form.job_type === t} onPress={() => setField('job_type', t)} />
+                <Chip key={t} testID={`type-${t}`} label={typeLabel(t)} active={form.job_type === t} onPress={() => setField('job_type', t)} />
               ))}
             </View>
 

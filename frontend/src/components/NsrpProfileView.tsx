@@ -13,7 +13,7 @@ const OPTION_LABELS: Record<string, string> = Object.fromEntries(
   [...SEX_OPTIONS, ...CIVIL_OPTIONS, ...EMPLOYMENT_STATUS_OPTIONS, ...Object.values(EMPLOYMENT_TYPE_OPTIONS).flat()]
     .map((o) => [o.value, o.label]),
 );
-const optionLabel = (value?: string | null) => (value ? OPTION_LABELS[value] || value : '');
+export const optionLabel = (value?: string | null) => (value ? OPTION_LABELS[value] || value : '');
 
 export function NsrpRequirements({ requirements }: { requirements?: any }) {
   if (!requirements) return null;

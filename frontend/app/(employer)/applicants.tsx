@@ -9,6 +9,7 @@ import {
 import { useLocalSearchParams, useFocusEffect, useRouter } from 'expo-router';
 import { Card, Button, StatusBadge, EmptyState, Row, Chip, Input } from '../../src/components/ui';
 import { matchesPreferred } from '../../src/utils/locations';
+import { optionLabel } from '../../src/components/NsrpProfileView';
 import { api, getApiError } from '../../src/api/client';
 import { jobState, JOB_STATE_LABELS } from '../../src/utils/jobs';
 import { Ionicons } from '@expo/vector-icons';
@@ -417,7 +418,7 @@ export default function Applicants() {
                   <Row left="Education" right={selected.education_level || 'N/A'} />
                   <Row left="Course" right={selected.course || 'N/A'} />
                   <Row left="Experience" right={`${selected.years_of_experience || 0} yr`} />
-                  <Row left="Employment" right={selected.employment_status || 'N/A'} />
+                  <Row left="Employment" right={optionLabel(selected.employment_status) || 'N/A'} />
                   <Row left="Preferred Job" right={selected.preferred_occupation || 'N/A'} />
                   {!!selected.referral_reviewed_at && (
                     <Row left="Applied" right={new Date(selected.referral_reviewed_at).toLocaleDateString()} />
