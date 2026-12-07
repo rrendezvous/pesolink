@@ -240,7 +240,19 @@ export default function ManageEmployers() {
               <Input testID="emp-person" label="Contact Person" value={form.contact_person} onChangeText={(v) => setF('contact_person', v)} autoCapitalize="words" />
               <Input testID="emp-contact" label="Contact Number" value={form.contact_number} onChangeText={(v) => setF('contact_number', v)} keyboardType="phone-pad" />
               <Input testID="emp-biz" label="Business Type" value={form.business_type} onChangeText={(v) => setF('business_type', v)} autoCapitalize="words" />
-              <Input testID="emp-size" label="Company Size (small / medium / large)" value={form.company_size} onChangeText={(v) => setF('company_size', v.toLowerCase().trim())} />
+              {/* Optional; tap the chosen size again to clear it. Saved as small / medium / large. */}
+              <Text style={styles.fieldLabel}>Company Size (optional)</Text>
+              <View style={styles.sizeRow}>
+                {['small', 'medium', 'large'].map((size) => (
+                  <Chip
+                    key={size}
+                    testID={`emp-size-${size}`}
+                    label={size.charAt(0).toUpperCase() + size.slice(1)}
+                    active={form.company_size === size}
+                    onPress={() => setF('company_size', form.company_size === size ? '' : size)}
+                  />
+                ))}
+              </View>
               <View style={{ flexDirection: 'row', gap: 8, marginTop: Spacing.sm }}>
                 <View style={{ flex: 1 }}>
                   <Button testID="emp-cancel" title="Cancel" variant="secondary" onPress={() => setEditing(null)} />
@@ -258,6 +270,8 @@ export default function ManageEmployers() {
 }
 
 const styles = StyleSheet.create({
+  fieldLabel: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.textDark, marginBottom: 6 },
+  sizeRow: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: Spacing.sm },
   container: { flex: 1, backgroundColor: Colors.lightBg },
   header: {
     backgroundColor: Colors.primaryDark,

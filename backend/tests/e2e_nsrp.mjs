@@ -222,5 +222,18 @@ console.log('PESO decides only on the data it opened (review token)');
   check('reloaded and reviewed again: Verify allowed', r.status === 200 && r.data.nsrp_status === 'verified', JSON.stringify(r.data));
 }
 
+console.log('Return note that ends with a period: the alert has one period');
+{
+  const anaId = idOf('ana.bautista@example.com');
+  let r = await saveProfile(ana, {}, { religion: 'Changed Again' });
+  check('verified profile edited: sent back to PESO', r.status === 200 && r.data.profile.nsrp_status === 'submitted', JSON.stringify(r.data.profile?.nsrp_status));
+  await call('PUT', `/admin/job-seekers/${anaId}/nsrp-status`, admin, { nsrp_status: 'for_review' });
+  const token = (await call('GET', `/admin/job-seekers/${anaId}/profile`, admin)).data.review_token;
+  r = await call('PUT', `/admin/job-seekers/${anaId}/nsrp-status`, admin, { nsrp_status: 'needs_revision', notes: 'Please add your TIN.', review_token: token });
+  check('returned with a note', r.status === 200, JSON.stringify(r.data));
+  const n = (await notifs(ana)).find((x) => x.title === 'NSRP Profile Needs Revision');
+  check('alert says "Please add your TIN. Update" (no double period)', !!n && n.message.includes('What to fix: Please add your TIN. Update') && !n.message.includes('..'), n?.message);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

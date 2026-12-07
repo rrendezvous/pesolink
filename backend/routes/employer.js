@@ -96,6 +96,9 @@ router.post('/profile', async (req, res) => {
   if (company_name !== undefined && !String(company_name ?? '').trim()) {
     return res.status(400).json({ error: 'Company name is required' });
   }
+  if (company_size && !['small', 'medium', 'large'].includes(company_size)) {
+    return res.status(400).json({ error: 'Company size must be small, medium, or large' });
+  }
   try {
     const emp = await getEmployer(req.user.id);
     if (!emp) return res.status(404).json({ error: 'Profile not found' });

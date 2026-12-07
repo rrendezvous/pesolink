@@ -167,7 +167,7 @@ export default function JobBrowse() {
         }
         ListEmptyComponent={<EmptyState message="No jobs found. Try a different search or filter." />}
         renderItem={({ item }) => (
-          <TouchableOpacity onPress={() => router.push(`/(seeker)/job/${item.id}`)} testID={`job-${item.id}`} activeOpacity={0.85} style={styles.jobCard}>
+          <TouchableOpacity onPress={() => router.push(`/(seeker)/job/${item.id}?from=jobs`)} testID={`job-${item.id}`} activeOpacity={0.85} style={styles.jobCard}>
             <View style={styles.companyMark}>
               <Text style={styles.companyMarkText}>{(item.company_name || 'P').charAt(0).toUpperCase()}</Text>
             </View>
