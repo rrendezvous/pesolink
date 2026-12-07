@@ -102,14 +102,16 @@ const apply = async (token, jobId) => (await call('POST', '/applications', token
 const m1 = await apply(mariaT, pid(p1));
 const a1 = await apply(anaT, pid(p1));
 const a2 = await apply(anaT, pid(p2));
+const m2 = await apply(mariaT, pid(p2));
 const appId = (r) => r?.application?.id || r?.application_id || r?.id;
-check('3 test applications made (all PESO-referred)', !!appId(m1) && !!appId(a1) && !!appId(a2), JSON.stringify(m1));
+check('4 test applications made (all PESO-referred)', !!appId(m1) && !!appId(a1) && !!appId(a2) && !!appId(m2), JSON.stringify(m1));
 const moveHistory = async (applicationId, type, newStatus, phTime) => conn.query(
   `UPDATE application_status_history SET changed_at = FROM_UNIXTIME(?)
    WHERE application_id = ? AND status_type = ? AND new_status = ?`, [ph(phTime), applicationId, type, newStatus]);
 await moveHistory(appId(m1), 'referral', 'peso_referred', '2001-03-05 10:00'); // in
 await moveHistory(appId(a1), 'referral', 'peso_referred', '2001-03-06 10:00'); // in
 await moveHistory(appId(a2), 'referral', 'peso_referred', '2001-04-01 00:00'); // out (first minute of April)
+await moveHistory(appId(m2), 'referral', 'peso_referred', '2001-03-31 23:59'); // in (last minute of March): Maria referred twice
 // applied_at is NOT used: set it inside March for the April referral to prove it.
 await setTime('job_applications', 'applied_at', appId(a2), '2001-03-15 10:00');
 
@@ -140,14 +142,14 @@ const countRows = async () => (await conn.query(
 console.log('\n=== Other periods ===');
 const sumOf = (d) => ({ reg: d.registered_referred.summary.registered, ref: d.registered_referred.summary.referred, placed: d.placed.summary.total });
 const apr1 = sumOf((await report(adminT, '2001-04-01', '2001-04-01')).data);
-check('April 1 only: D registered, Ana referred (entry at 12:00 AM)', apr1.reg.total === 1 && apr1.ref.total === 1, JSON.stringify(apr1));
+check('April 1 only: Ana referred at 12:00 AM -> registered 1, referred 1', apr1.reg.total === 1 && apr1.ref.total === 1, JSON.stringify(apr1));
 const aprData = (await report(adminT, '2001-04-01', '2001-04-30')).data;
 check('April: Ana placed (P2), vacancies 4 (P2)', aprData.placed.summary.total === 1 && aprData.placed.summary.female === 0 && aprData.lmi.vacancies_solicited.total === 4, JSON.stringify(aprData.lmi));
 check('April placed out of referred: 1 / 1 = 100%', aprData.lmi.placed_percent_of_referred === 100);
 const feb28 = sumOf((await report(adminT, '2001-02-28', '2001-02-28')).data);
-check('Feb 28: B registered (11:30 PM, Philippine time)', feb28.reg.total === 1 && feb28.reg.female === 1 && feb28.reg.not_given === 0, JSON.stringify(feb28));
+check('Feb 28: B made an account but is not verified or referred -> not counted', feb28.reg.total === 0 && feb28.ref.total === 0, JSON.stringify(feb28));
 const lastDay = sumOf((await report(adminT, '2001-03-31', '2001-03-31')).data);
-check('Mar 31 only: C registered at 11:59 PM (Sex not given)', lastDay.reg.total === 1 && lastDay.reg.female === 0 && lastDay.reg.not_given === 1, JSON.stringify(lastDay));
+check('Mar 31 only: Maria referred at 11:59 PM -> registered 1, referred 1 (C\'s new account not counted)', lastDay.reg.total === 1 && lastDay.reg.female === 1 && lastDay.ref.total === 1, JSON.stringify(lastDay));
 const hiredOnlyData = (await report(adminT, '2001-03-20', '2001-03-20')).data;
 check('placed but not referred in the same period: percent is none when referred is 0', hiredOnlyData.placed.summary.total === 1 && hiredOnlyData.lmi.referred === 0 && hiredOnlyData.lmi.placed_percent_of_referred === null, JSON.stringify(hiredOnlyData.lmi));
 
@@ -209,20 +211,18 @@ check('title "For the Month of March 2001" (whole month)', pm.data.period.title 
 check('a custom range says "For the Period ..."', (await peso(adminT, '2001-03-05', '2001-03-20')).data.period.title === 'For the Period March 5-20, 2001');
 check('office header copied from PESO\'s file', pm.data.office.province === 'PROVINCE OF MISAMIS ORIENTAL' && pm.data.office.office === 'PUBLIC EMPLOYMENT SERVICES OFFICE');
 const rr = pm.data.registered_referred;
-check('list: A and C (registered) + Maria and Ana (referred) = 4 rows', rr.rows.length === 4, JSON.stringify(rr.rows.map((r) => r.name)));
+check('list: only verified job seekers referred in March (Maria, Ana); new accounts A and C are not listed', rr.rows.length === 2
+  && !rr.rows.some((r) => /REPORT[A-D]/.test(r.name)), JSON.stringify(rr.rows.map((r) => r.name)));
 const rowOf = (re) => rr.rows.find((r) => re.test(r.name));
-const rowA = rowOf(/REPORTA/);
-check('name as SURNAME, FIRST (PESO\'s format)', rowA?.name === 'TEST, REPORTA', rowA?.name);
-check('A: registered, not referred, Sex F', rowA?.registered === true && rowA.referred_as.length === 0 && rowA.sex === 'F');
-check('C: Sex blank (not given yet), age blank (no date of birth)', rowOf(/REPORTC/)?.sex === '' && rowOf(/REPORTC/)?.age === null);
 const rowM = rowOf(/^SANTOS, MARIA/);
-check('Maria: referred (not registered in March) as P1 to TECHCORP',
-  rowM?.registered === false && rowM.referred_as[0] === `REPORT TEST P1 ${stamp}` && /TECHCORP/.test(rowM.referred_to[0]), JSON.stringify(rowM));
+check('name as SURNAME, FIRST (PESO\'s format)', /^SANTOS, MARIA/.test(rowM?.name || ''), rowM?.name);
+check('Maria: one row, both March referrals (P1 then P2) to TECHCORP', rowM?.registered === true && rowM.referred_as.length === 2
+  && rowM.referred_as[0] === `REPORT TEST P1 ${stamp}` && rowM.referred_as[1] === `REPORT TEST P2 ${stamp}` && /TECHCORP/.test(rowM.referred_to[0]), JSON.stringify(rowM));
 check('Ana: only the March referral (the April one is left out)', rowOf(/ANA/)?.referred_as.length === 1);
-check('summary registered: 2 (female 1, male 0, not given 1)',
-  JSON.stringify(rr.summary.registered) === JSON.stringify({ male: 0, female: 1, not_given: 1, total: 2 }), JSON.stringify(rr.summary.registered));
-check('summary referred: 2 people (female 1 Maria, male 1 Ana)',
-  JSON.stringify(rr.summary.referred) === JSON.stringify({ male: 1, female: 1, not_given: 0, total: 2 }), JSON.stringify(rr.summary.referred));
+check('summary REGISTERED counts people: 2 (female 1 Maria, male 1 Ana)',
+  JSON.stringify(rr.summary.registered) === JSON.stringify({ male: 1, female: 1, not_given: 0, total: 2 }), JSON.stringify(rr.summary.registered));
+check('summary REFERRED counts referrals: 3 (female 2 Maria, male 1 Ana)',
+  JSON.stringify(rr.summary.referred) === JSON.stringify({ male: 1, female: 2, not_given: 0, total: 3 }), JSON.stringify(rr.summary.referred));
 const pl = pm.data.placed;
 check('placed: Maria only (still Hired); Ana moved back is not placed', pl.rows.length === 1 && /^SANTOS, MARIA/.test(pl.rows[0].name), JSON.stringify(pl.rows));
 check('placed row: As/To = the job and company, date 03/20/2001 (Hired date, PH time)',
@@ -232,17 +232,20 @@ check('placed summary: female 1, total 1', pl.summary.female === 1 && pl.summary
 const aprPeso = (await peso(adminT, '2001-04-01', '2001-04-30')).data;
 check('April: Ana placed (P2), date 04/03/2001', aprPeso.placed.rows.length === 1 && /ANA/.test(aprPeso.placed.rows[0].name) && aprPeso.placed.rows[0].date === '04/03/2001');
 const lmi = pm.data.lmi;
-check('LMI registered: 2, female 50.00%, male 0%', lmi.registered.total === 2 && lmi.registered.female_percent === 50 && lmi.registered.male_percent === 0, JSON.stringify(lmi.registered));
-check('LMI age groups: 6 PSA groups + Not given 2 (no dates of birth)', lmi.age_groups.length === 7 && lmi.age_groups[6].label === 'Not given' && lmi.age_groups[6].total === 2, JSON.stringify(lmi.age_groups));
+check('LMI registered: 2, female 50.00%, male 50.00%', lmi.registered.total === 2 && lmi.registered.female_percent === 50 && lmi.registered.male_percent === 50, JSON.stringify(lmi.registered));
+check('LMI age groups: PSA groups + Not given (last), adding up to 2', lmi.age_groups[lmi.age_groups.length - 1].label === 'Not given'
+  && lmi.age_groups.reduce((t, g) => t + g.total, 0) === 2, JSON.stringify(lmi.age_groups));
 check('LMI vacancies solicited: 3 from 1 post', lmi.vacancies_solicited.total === 3 && lmi.vacancies_solicited.job_posts === 1);
-check('LMI placed out of referred: 1 / 2 = 50%', lmi.referred === 2 && lmi.placed === 1 && lmi.placed_percent_of_referred === 50);
+check('LMI placed out of referred: 1 / 3 = 33.33%', lmi.referred === 3 && lmi.placed === 1 && lmi.placed_percent_of_referred === 33.33, JSON.stringify(lmi));
 const emptyPeso = (await peso(adminT, '1999-01-01', '1999-01-31')).data;
 check('empty period: no rows, zero totals, percent none', emptyPeso.registered_referred.rows.length === 0 && emptyPeso.placed.rows.length === 0 && emptyPeso.lmi.placed_percent_of_referred === null);
 
 // Age: counted on the last day of the period
-await conn.query("UPDATE job_seekers SET date_of_birth = '1980-03-31' WHERE id = ?", [regs[0].id]);
-const ageRow = (await peso(adminT, '2001-03-01', '2001-03-31')).data.registered_referred.rows.find((r) => /REPORTA/.test(r.name));
-const ageRow2 = (await peso(adminT, '2001-03-01', '2001-03-30')).data.registered_referred.rows.find((r) => /REPORTA/.test(r.name));
+const [[anaDob]] = await conn.query("SELECT DATE_FORMAT(date_of_birth, '%Y-%m-%d') AS d FROM job_seekers WHERE id = ?", [ana.id]);
+await conn.query("UPDATE job_seekers SET date_of_birth = '1980-03-31' WHERE id = ?", [ana.id]);
+const ageRow = (await peso(adminT, '2001-03-01', '2001-03-31')).data.registered_referred.rows.find((r) => /ANA/.test(r.name));
+const ageRow2 = (await peso(adminT, '2001-03-01', '2001-03-30')).data.registered_referred.rows.find((r) => /ANA/.test(r.name));
+await conn.query('UPDATE job_seekers SET date_of_birth = ? WHERE id = ?', [anaDob.d, ana.id]);
 check('age on the last day: 21 on Mar 31 (birthday), 20 on Mar 30', ageRow?.age === 21 && ageRow2?.age === 20, `${ageRow?.age} ${ageRow2?.age}`);
 
 const pesoLink = (fmt, token = adminT, body = {}) => call('POST', `/admin/reports/peso/link?from=2001-03-01&to=2001-03-31&format=${fmt}`, token, body);
@@ -263,10 +266,16 @@ check('sheet names: Registered and Referred, Placed, LMI', /name="Registered and
 const s1 = parts['xl/worksheets/sheet1.xml'];
 check('sheet 1: PESO title, month, 12 column headings, Referred As/To', s1.includes('JOB APPLICANTS REGISTERED AND REFERRED') && s1.includes('For the Month of March 2001')
   && s1.includes('Names of Applicants') && s1.includes('Educational Qualification') && s1.includes('Referred As') && s1.includes('Referred To'));
-check('sheet 1: names and the referral job', s1.includes('TEST, REPORTA') && s1.includes(`REPORT TEST P1 ${stamp}`));
-const rowC = (s1.match(/<row [^>]*>(?:(?!<\/row>).)*TEST, REPORTC(?:(?!<\/row>).)*<\/row>/) || [''])[0];
-check('blank answers show "-" (as PESO writes them): C has no address, skills, age, sex and more', (rowC.match(/>-<\/t>/g) || []).length >= 8, rowC.slice(0, 300));
-check('sheet 1: totals are SUM formulas (editable)', /<f>SUM\(H\d+:H\d+\)<\/f><v>2<\/v>/.test(s1) && /<f>SUM\(I\d+:I\d+\)<\/f><v>2<\/v>/.test(s1));
+check('sheet 1: names and both referral jobs', s1.includes('SANTOS, MARIA') && s1.includes(`REPORT TEST P1 ${stamp}`) && s1.includes(`REPORT TEST P2 ${stamp}`));
+check('sheet 1: totals are SUM formulas (editable): registered 2, referred 3', /<f>SUM\(H\d+:H\d+\)<\/f><v>2<\/v>/.test(s1) && /<f>SUM\(I\d+:I\d+\)<\/f><v>3<\/v>/.test(s1));
+const emptyXl = await fetch(`${ROOT}${(await call('POST', '/admin/reports/peso/link?from=1999-01-01&to=1999-01-31&format=xlsx', adminT, {})).data.url}`);
+const emptyParts = unzipText(Buffer.from(await emptyXl.arrayBuffer()));
+const e1 = emptyParts['xl/worksheets/sheet1.xml'] || '';
+const e2 = emptyParts['xl/worksheets/sheet2.xml'] || '';
+check('empty month: one row of "-" in every column (no sentence; PESO writes "-")',
+  (e1.match(/>-<\/t>/g) || []).length >= 12 && (e2.match(/>-<\/t>/g) || []).length >= 7 && !/No job applicants/.test(e1 + e2));
+const emptyPdf = Buffer.from(await (await fetch(`${ROOT}${(await call('POST', '/admin/reports/peso/link?from=1999-01-01&to=1999-01-31&format=pdf', adminT, {})).data.url}`)).arrayBuffer()).toString('latin1');
+check('empty month PDF: "-" cells, no sentence', emptyPdf.includes('(-) Tj') && !emptyPdf.includes('No job applicants'));
 check('sheet 1: Prepared by name in capitals + position', s1.includes('Prepared by:') && s1.includes('JUANA DELA CRUZ') && s1.includes('Administrative Aide I'));
 check('signature text cleaned: control character removed, at most 80 characters', !s1.includes('\u0007') && /<t xml:space="preserve">ANA X{76}<\/t>/.test(s1));
 check('Folio landscape page setup (as PESO\'s file)', /paperSize="14" orientation="landscape"/.test(s1));
@@ -283,7 +292,7 @@ const pdfText = Buffer.from(await pdfFile.arrayBuffer()).toString('latin1');
 check('PDF download: PESO layout, 3 pages, .pdf name', pdfFile.status === 200 && pdfText.startsWith('%PDF-1.4') && /\/Count 3 >>/.test(pdfText)
   && /filename="PESO-Reports-2001-03-01-to-2001-03-31\.pdf"/.test(pdfFile.headers.get('content-disposition') || ''));
 check('PDF has the titles, the month, a name and the signer', pdfText.includes('(JOB APPLICANTS REGISTERED AND REFERRED)') && pdfText.includes('(JOB APPLICANTS PLACED)')
-  && pdfText.includes('(LABOR MARKET INFORMATION UPDATES)') && pdfText.includes('(For the Month of March 2001)') && pdfText.includes('(TEST, REPORTA)') && pdfText.includes('(JUANA DELA CRUZ)'));
+  && pdfText.includes('(LABOR MARKET INFORMATION UPDATES)') && pdfText.includes('(For the Month of March 2001)') && pdfText.includes('(SANTOS, MARIA') && pdfText.includes('(JUANA DELA CRUZ)'));
 check('Excel: the Province seal picture on sheets 1 and 2 (as in PESO files)', !!parts['xl/media/image1.jpeg'] && !!parts['xl/media/image2.jpeg']
   && /<drawing r:id="rId1"\/>/.test(s1) && !!parts['xl/drawings/drawing1.xml'] && !parts['xl/drawings/drawing3.xml']);
 check('Excel: no extra notes (only what the PESO format has)', !Object.keys(parts).filter((k) => k.startsWith('xl/worksheets/sheet')).some((k) => /Note:|PESO-Link|to be written/.test(parts[k])));

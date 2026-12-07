@@ -220,8 +220,9 @@ export default function Reports() {
             <Card style={styles.tableCard} testID="report-peso">
               <Row testID="peso-row-list" label="Job Applicants Registered and Referred"
                 total={peso.registered_referred.rows.length}
-                note={`${plural(peso.registered_referred.summary.registered.total, 'registered', 'registered')}, ${plural(peso.registered_referred.summary.referred.total, 'referred', 'referred')}`} />
-              <Row testID="peso-row-placed" label="Job Applicants Placed" total={peso.placed.summary.total} />
+                note={`${plural(peso.registered_referred.summary.registered.total, 'registered', 'registered')} (PESO-Verified), ${plural(peso.registered_referred.summary.referred.total, 'referral', 'referrals')}`} />
+              <Row testID="peso-row-placed" label="Job Applicants Placed" total={peso.placed.summary.total}
+                note={`${plural(peso.placed.summary.total, 'job seeker', 'job seekers')} hired`} />
               <Row testID="peso-row-lmi" label="Labor Market Information (LMI)" total={peso.lmi.vacancies_solicited.total}
                 note={`${plural(peso.lmi.vacancies_solicited.total, 'job vacancy', 'job vacancies')} solicited`} last />
             </Card>

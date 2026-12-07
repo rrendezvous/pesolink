@@ -7,7 +7,7 @@ one **Download PDF** (the three reports one after another). Panel comment answer
 to export as PDF (Mr. Babia, Mr. Tanguamos); PESO asked for the Excel option.
 
 The files show only what is in PESO's format: no extra notes, footers or page numbers. A blank or N/A cell shows
-"-" (PESO said so). The DOLE SPRS summary made earlier as a temporary format was removed on 2026-12-08 (PESO uses
+"-" (PESO said so); a month with no one listed shows one row of "-". The DOLE SPRS summary made earlier as a temporary format was removed on 2026-12-08 (PESO uses
 its own three reports).
 
 ## Period
@@ -21,8 +21,8 @@ its own three reports).
 
 | Number | What is counted | "In the period" means |
 |---|---|---|
-| Registered | Job seekers (people) who created an account. Deactivated accounts still count (they did register). | the account's creation date |
-| Referred | Job seekers (people) with at least one PESO-Referred entry in the application status history. | the date of that entry |
+| Registered | Job seekers (people) PESO has verified who were referred in the period (PESO, 2026-12-08: "registered" = verified by PESO; the list shows people who are both registered and referred). Only PESO-Verified job seekers can be referred, so every referred person is registered. A new account that is not verified or not referred is not counted. | the date of the referral |
+| Referred | Referrals: each PESO-Referred entry in the application status history (one per job). A person referred to two jobs counts 2. | the date of that entry |
 | Placed | Applications **still Hired** whose latest Hired change is in the period (placed = Hired by the employer in PESO-Link). Hired and later changed to another status does not count. | the latest Hired change |
 | Job vacancies solicited | The vacancies of each job post added up (1 post with 3 vacancies = 3). Drafts are left out; closed posts still count. | the post's posting date |
 
@@ -31,16 +31,16 @@ Why referrals come from the status history: every referral writes its own dated 
 
 ## The three reports
 
-- **Registered and Referred list:** everyone registered OR referred in the period, one row per person, sorted by
-  name. Name = SURNAME, FIRST MIDDLE SUFFIX. Address = city, province. Skills = the first Preferred Occupation.
+- **Registered and Referred list:** PESO-Verified job seekers referred in the period, one row per person, sorted by
+  name. REGISTERED in the summary counts the people; REFERRED counts the referrals. Name = SURNAME, FIRST MIDDLE SUFFIX. Address = city, province. Skills = the first Preferred Occupation.
   Age = on the last day of the period. Years of Experience 0 shows "-". Referred As / To = every PESO-Referred job in
-  the period (job title / company), one per line. Summary: Registered and Referred by sex (NOT GIVEN appears only
+  the period (job title / company); each job and its company start on the same line. Summary: Registered and Referred by sex (NOT GIVEN appears only
   when someone has not given their sex yet). PESO's Local / Overseas / Government columns are left out (the app
   does not record them).
 - **Placed list:** one row per placed application; Date = the Hired day (mm/dd/yyyy, Philippine time). Last
   Referred As / To is filled when the application was PESO-Referred. Summary: people by sex.
-- **LMI:** registered by sex (% of all registered), by age group (15-24, 25-34, 35-44, 45-54, 55-64, 65 and above,
-  Not given; "Below 15" only if any), job vacancies solicited, referred, placed, placed out of referred (%). The
+- **LMI:** registered (the people on the Registered and Referred list) by sex (% of all registered), by age group (15-24, 25-34, 35-44, 45-54, 55-64, 65 and above,
+  Not given; "Below 15" only if any), job vacancies solicited, referred (referrals), placed, placed out of referred (%). The
   Analysis A-D boxes and the activities table are left blank for PESO to write.
 - Header: the Province seal (PESO approved it). Prepared by / Noted by: the names typed on the Reports screen
   (remembered on that device only), or blank lines for signing.
@@ -48,4 +48,5 @@ Why referrals come from the status history: every referral writes its own dated 
 ## To ask PESO
 
 1. Is the PSA occupation name OK in the "Skills" column, or do they prefer short titles?
-2. Is "registered" the day the account is made (now), or the day the NSRP profile is submitted or verified?
+2. (Answered 2026-12-08: "registered" = verified by PESO; the list is people both registered and referred, and a
+   person can be referred more than once.)

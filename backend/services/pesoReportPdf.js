@@ -59,40 +59,52 @@ function officeHeader(doc, r, title, sub) {
 /**
  * A bordered table. cols: [{ w, align }] (widths are scaled to the page). head(doc, xs, top) draws the header and
  * returns its height. rows: arrays of cell texts (newlines allowed). Repeats the header on each new page.
+ * pair: two column indexes whose lines belong together (Referred As / Referred To): each pair starts on the same line.
  */
-function table(doc, { cols, head, rows, emptyText }) {
+function table(doc, { cols, head, rows, pair }) {
   const total = cols.reduce((s, c) => s + c.w, 0);
   const xs = [L];
   cols.forEach((c) => xs.push(xs[xs.length - 1] + (c.w / total) * (R - L)));
   const size = 7.5;
   const drawHead = () => { doc.y += head(doc, xs, doc.y); };
   drawHead();
-  const body = rows.length ? rows : [null];
+  // No rows: one row of "-" (PESO writes "-" in a cell with no answer)
+  const body = rows.length ? rows : [cols.map(() => '-')];
   for (const cells of body) {
-    let lines;
-    if (cells === null) lines = [[emptyText]];
-    else lines = cells.map((v, i) => String(v ?? '').split('\n').flatMap((part) => wrap(part, size, xs[i + 1] - xs[i] - 6)));
-    const h = Math.max(20, Math.max(...lines.map((l) => l.length)) * 9 + 8);
+    const wrapCell = (v, i) => String(v ?? '').split('\n').map((part) => wrap(part, size, xs[i + 1] - xs[i] - 6));
+    const lines = cells.map((v, i) => wrapCell(v, i).flat());
+    if (pair) {
+      const [a, b] = pair;
+      const pa = wrapCell(cells[a], a);
+      const pb = wrapCell(cells[b], b);
+      const outA = [];
+      const outB = [];
+      for (let k = 0; k < Math.max(pa.length, pb.length); k += 1) {
+        const la = pa[k] || [];
+        const lb = pb[k] || [];
+        const n = Math.max(la.length, lb.length);
+        outA.push(...la, ...Array(n - la.length).fill(''));
+        outB.push(...lb, ...Array(n - lb.length).fill(''));
+      }
+      lines[a] = outA;
+      lines[b] = outB;
+    }
+    const h =Math.max(20, Math.max(...lines.map((l) => l.length)) * 9 + 8);
     if (!doc.room(h)) {
       doc.newPage(); // column headings repeat on the next page, as when Excel prints a long list
       drawHead();
     }
     const top = doc.y;
-    if (cells === null) {
-      doc.box(L, top, R - L, h);
-      doc.text(PW / 2, top + h / 2 + 3, emptyText, { size, align: 'center', italic: true, rgb: GREY });
-    } else {
-      cells.forEach((_, i) => {
-        doc.box(xs[i], top, xs[i + 1] - xs[i], h);
-        const block = lines[i];
-        const startY = top + h / 2 - ((block.length - 1) * 9) / 2 + 2.8;
-        block.forEach((l, k) => {
-          const align = l === '-' ? 'center' : cols[i].align || 'left';
-          const x = align === 'center' ? (xs[i] + xs[i + 1]) / 2 : xs[i] + 3;
-          doc.text(x, startY + k * 9, l, { size, align });
-        });
+    cells.forEach((_, i) => {
+      doc.box(xs[i], top, xs[i + 1] - xs[i], h);
+      const block = lines[i];
+      const startY = top + h / 2 - ((block.length - 1) * 9) / 2 + 2.8;
+      block.forEach((l, k) => {
+        const align = l === '-' ? 'center' : cols[i].align || 'left';
+        const x = align === 'center' ? (xs[i] + xs[i + 1]) / 2 : xs[i] + 3;
+        doc.text(x, startY + k * 9, l, { size, align });
       });
-    }
+    });
     doc.y = top + h;
   }
 }
@@ -163,7 +175,7 @@ function registeredPart(doc, r, sig) {
     },
     rows: rr.rows.map((p, i) => [i + 1, p.name, p.address, p.skills, p.age, p.sex, p.civil_status, p.education,
       p.years_experience, p.employment_status, p.referred_as.join('\n'), p.referred_to.join('\n')].map(dash)),
-    emptyText: 'No job applicants registered or referred in this period.',
+    pair: [10, 11],
   });
   if (!doc.room(120)) doc.newPage();
   const top = doc.y + 16;
@@ -191,7 +203,6 @@ function placedPart(doc, r, sig) {
       return 30;
     },
     rows: pl.rows.map((p, i) => [i + 1, p.name, p.last_referred_as, p.last_referred_to, p.placed_as, p.placed_to, p.date].map(dash)),
-    emptyText: 'No job applicants placed in this period.',
   });
   if (!doc.room(170)) doc.newPage();
   const bottom = genderTable(doc, PW / 2 - 78, doc.y + 16, [{ label: 'PLACED', data: pl.summary }], [['FEMALE', 'female'], ['MALE', 'male']]);

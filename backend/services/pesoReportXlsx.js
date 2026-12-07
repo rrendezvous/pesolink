@@ -148,14 +148,22 @@ function registeredSheet(book, r, sig) {
   row += 2;
 
   if (!rr.rows.length) {
-    sh.set(row, 1, 'No job applicants registered or referred in this period.', X.cellC);
-    sh.merge(row, 1, row, 12, X.cellC);
+    for (let c = 1; c <= 12; c += 1) sh.set(row, c, '-', X.cellC); // PESO writes "-" in a cell with no answer
     sh.height(row, 29.25);
     row += 1;
   }
   rr.rows.forEach((p, i) => {
-    const as = p.referred_as.join('\n');
-    const to = p.referred_to.join('\n');
+    // Each referral's "As" and "To" start on the same line (blank lines pad the shorter one)
+    const asParts = [];
+    const toParts = [];
+    p.referred_as.forEach((a, k) => {
+      const t = p.referred_to[k] || '';
+      const n = Math.max(linesFor(a, 11), linesFor(t, 15));
+      asParts.push(a + '\n'.repeat(n - linesFor(a, 11)));
+      toParts.push(t + '\n'.repeat(n - linesFor(t, 15)));
+    });
+    const as = asParts.join('\n').replace(/\n+$/, '');
+    const to = toParts.join('\n').replace(/\n+$/, '');
     const values = [i + 1, p.name, p.address, p.skills, p.age, p.sex, p.civil_status, p.education,
       p.years_experience, p.employment_status, as, to].map(dash);
     values.forEach((v, c) => sh.set(row, c + 1, v, [1, 2, 3, 10, 11].includes(c) && v !== '-' ? X.cellL : X.cellC));
@@ -191,8 +199,7 @@ function placedSheet(book, r, sig) {
   sh.height(row, 18); sh.height(row + 1, 18);
   row += 2;
   if (!pl.rows.length) {
-    sh.set(row, 1, 'No job applicants placed in this period.', X.cellC);
-    sh.merge(row, 1, row, 7, X.cellC);
+    for (let c = 1; c <= 7; c += 1) sh.set(row, c, '-', X.cellC);
     sh.height(row, 24);
     row += 1;
   }
