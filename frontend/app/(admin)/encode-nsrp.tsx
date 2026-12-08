@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Card, Button, BackLink, Input, StatusBadge } from '../../src/components/ui';
-import { NsrpForm, educationOrderProblems } from '../../src/components/NsrpForm';
+import { NsrpForm } from '../../src/components/NsrpForm';
+import { nsrpAnswerProblems, answerProblemMap } from '../../src/utils/nsrpChecks';
 import { SkillPicker } from '../../src/components/SkillPicker';
 import { NSRP_SKILL_CATEGORY, section8SkillIds } from '../../src/utils/skills';
 import { api, getApiError } from '../../src/api/client';
@@ -122,13 +123,13 @@ export default function EncodeNsrp() {
     }
     const dobProblem = birthDateError(form.date_of_birth);
     if (dobProblem) { Alert.alert('Check Date of Birth', dobProblem); return true; }
-    const order = educationOrderProblems(full);
+    const order = nsrpAnswerProblems(form, full).map((p) => p.label);
     const lines = [...missing.map((m) => `- ${m.label}`), ...order.map((o) => `- ${o}`)];
     if (!lines.length) return false;
     setShowRequired(true);
     Alert.alert(
-      'Complete the required items',
-      `Fill in these first (marked in the form):\n\n${lines.slice(0, 10).join('\n')}${lines.length > 10 ? `\n- ${lines.length - 10} more` : ''}`,
+      order.length && lines.length === order.length ? 'Check these answers' : 'Complete the required items',
+      `Fix these first (marked in the form):\n\n${lines.slice(0, 10).join('\n')}${lines.length > 10 ? `\n- ${lines.length - 10} more` : ''}`,
     );
     return true;
   };
@@ -267,6 +268,7 @@ export default function EncodeNsrp() {
             onChange={(next) => { const { nsrp_full_data: n, ...base } = next; setForm(base); setFull(n as any); }}
             idPrefix="enc"
             required={requiredMarks}
+            checks={showRequired ? answerProblemMap(nsrpAnswerProblems(form, full)) : undefined}
           />
 
           <Card style={styles.sectionCard}>

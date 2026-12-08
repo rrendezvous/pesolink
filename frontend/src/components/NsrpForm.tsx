@@ -13,6 +13,7 @@ import { birthDateError, isoToMdy, maskMdy, mdyToIso } from '../utils/dates';
 import { COUNTRIES } from '../constants/countries';
 import { OccupationPicker, isListedOccupation } from './OccupationPicker';
 import { TAP } from '../utils/webLayout';
+import { EDUCATION_LEVELS, educationLevelDone, educationLevelHasAnswer } from '../utils/nsrpChecks';
 
 export const SEX_OPTIONS = [{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }];
 export const CIVIL_OPTIONS = [
@@ -55,10 +56,6 @@ export const OTHER_SKILLS = [
   'Electrician', 'Embroidery', 'Gardening', 'Masonry', 'Painter/Artist', 'Painting Jobs',
   'Photography', 'Plumbing', 'Sewing Dresses', 'Stenography', 'Tailoring',
 ];
-const EDUCATION_LEVELS = [
-  { key: 'elementary', label: 'Elementary' }, { key: 'secondary', label: 'Secondary' },
-  { key: 'tertiary', label: 'Tertiary' }, { key: 'graduate', label: 'Graduate Studies' },
-];
 const LANGUAGES = [{ key: 'english', label: 'English' }, { key: 'filipino', label: 'Filipino' }, { key: 'other', label: 'Others' }];
 const LANGUAGE_SKILLS = [
   { key: 'read', label: 'Read' }, { key: 'write', label: 'Write' }, { key: 'speak', label: 'Speak' }, { key: 'understand', label: 'Understand' },
@@ -77,31 +74,11 @@ function checkedFrom(list: string[] | undefined, legacy: string | undefined, opt
 export type NsrpFormValue = Record<string, any> & { nsrp_full_data?: Record<string, any> };
 
 // Educational background is filled in order (panel revision, Dec 2026): Secondary needs Elementary,
-// Tertiary needs Secondary, Graduate Studies needs Tertiary. A level counts as filled when any of its
-// boxes has an answer (or, for profiles encoded before the table existed, its free-text summary).
-const EDUCATION_LEGACY: Record<string, string> = {
-  elementary: 'elementary_background', secondary: 'secondary_background',
-  tertiary: 'tertiary_background', graduate: 'graduate_studies_background',
-};
-const educationLevelFilled = (full: Record<string, any>, key: string) => {
-  const row = (full.education || {})[key];
-  return (!!row && Object.values(row).some(has)) || has(full[EDUCATION_LEGACY[key]]);
-};
-/** Problems with the education order, e.g. ["Fill in Elementary before Secondary"]. */
-export function educationOrderProblems(full: Record<string, any>): string[] {
-  const problems: string[] = [];
-  EDUCATION_LEVELS.forEach((level, i) => {
-    if (i === 0) return;
-    const prev = EDUCATION_LEVELS[i - 1];
-    if (educationLevelFilled(full, level.key) && !educationLevelFilled(full, prev.key)) {
-      problems.push(`Fill in ${prev.label} before ${level.label}`);
-    }
-  });
-  return problems;
-}
+// Tertiary needs Secondary, Graduate Studies needs Tertiary. A level counts as filled in once its School is
+// typed (older profiles: its free-text summary). The rules are in src/utils/nsrpChecks.ts.
 
 export function NsrpForm({
-  value, onChange, idPrefix = 'nsrp', flags, required,
+  value, onChange, idPrefix = 'nsrp', flags, required, checks,
 }: {
   value: NsrpFormValue;
   onChange: (next: NsrpFormValue) => void;
@@ -110,6 +87,8 @@ export function NsrpForm({
   flags?: Record<string, string>;
   /** Required items still blank (item key -> message), shown in amber after the job seeker tries to save. */
   required?: Record<string, string>;
+  /** Answer checks that failed (box key -> note, from nsrpAnswerProblems), shown in amber after a save attempt. */
+  checks?: Record<string, string>;
 }) {
   const full = value.nsrp_full_data || {};
   // Required items that span several boxes are shown on the empty box itself, with what to enter.
@@ -124,6 +103,10 @@ export function NsrpForm({
   const id = (s: string) => `${idPrefix}-${s}`;
   // Tick boxes: an OCR hint for this item ("Check: ...") comes first; otherwise the required-item note, if any.
   const tickWarn = (k: string) => (flags?.[k] ? `Check: ${flags[k]}` : required?.[k]);
+  // Text boxes: an OCR hint ("Check: ...") comes first; otherwise the answer-check note (what to fix).
+  const warn = (k: string) => (flags?.[k]
+    ? { warning: flags[k], warningPrefix: 'Check: ' }
+    : { warning: checks?.[k], warningPrefix: '' });
 
   // --- helpers bound to this form ---
   // Called as a function (not <Text1 />) so the TextInput keeps focus while typing.
@@ -141,7 +124,7 @@ export function NsrpForm({
         {...rest}
         {...(block ? { autoCapitalize: 'characters' } : {})}
         // OCR hints say "Check: ..."; a required item that is still blank says what to do, without "Check:".
-        warning={flags?.[k] || required2[k]}
+        warning={flags?.[k] || required2[k] || checks?.[k]}
         warningPrefix={flags?.[k] ? 'Check: ' : ''}
       />
     );
@@ -367,7 +350,7 @@ export function NsrpForm({
               <Text testID={id('local-not-ticked')} style={styles.legacyNote}>Local is not ticked. Tick Local above, or clear these cities.</Text>
             )}
             {list('local_location_list', 3).map((v, i) => (
-              <Input key={`loc-${i}`} testID={id(`local-${i + 1}`)} warning={flags?.[`local_location_list.${i}`]} label={`${i + 1}.`} value={v} onChangeText={(t) => setListItem('local_location_list', 3, i, caps(t))} autoCapitalize="characters" />
+              <Input key={`loc-${i}`} testID={id(`local-${i + 1}`)} {...warn(`local_location_list.${i}`)} label={`${i + 1}.`} value={v} onChangeText={(t) => setListItem('local_location_list', 3, i, caps(t))} autoCapitalize="characters" />
             ))}
             {legacyBox(!anyRowList(full.local_location_list), 'preferred_local_locations')}
           </>
@@ -404,7 +387,7 @@ export function NsrpForm({
           <View key={lang.key} style={styles.langRow}>
             {lang.key === 'other' ? (
               <Input
-                testID={id('language-other-name')} warning={flags?.['languages.other.name']}
+                testID={id('language-other-name')} {...warn('languages.other.name')}
                 label="Others (specify)"
                 value={String(languages.other?.name || '')}
                 onChangeText={(t) => setFull({ languages: { ...languages, other: { ...(languages.other || {}), name: caps(t) } } })}
@@ -430,19 +413,19 @@ export function NsrpForm({
       </Section>
 
       <Section title="IV. Educational Background *">
-        <Text style={styles.hint}>At least one level is required. Fill in the levels in order: Elementary first, then Secondary, Tertiary and Graduate Studies.</Text>
+        <Text style={styles.hint}>At least one level is required. Fill in the levels in order: Elementary first, then Secondary, Tertiary and Graduate Studies. The next level opens once the school name is filled in.</Text>
         <RequiredNote message={required?.education} testID={id('education-required')} />
         {EDUCATION_LEVELS.map((level, levelIndex) => {
           const row = education[level.key] || {};
           const prev = levelIndex > 0 ? EDUCATION_LEVELS[levelIndex - 1] : null;
-          const prevMissing = !!prev && !educationLevelFilled(full, prev.key);
+          const prevMissing = !!prev && !educationLevelDone(full, prev.key);
           // An empty level stays closed until the level before it has an answer. A level that already has
           // answers (typed earlier or read by OCR) stays open so it can be corrected; it gets a note instead.
-          if (prevMissing && !educationLevelFilled(full, level.key)) {
+          if (prevMissing && !educationLevelHasAnswer(full, level.key)) {
             return (
               <View key={level.key} testID={id(`edu-${level.key}-locked`)} style={[styles.rowCard, styles.lockedCard]}>
                 <Text style={styles.rowTitle}>{level.label}</Text>
-                <Text style={styles.hint}>Fill in {prev!.label} first.</Text>
+                <Text style={styles.hint}>Fill in the {prev!.label} school name first.</Text>
               </View>
             );
           }
@@ -450,17 +433,17 @@ export function NsrpForm({
             <View key={level.key} style={styles.rowCard}>
               <Text style={styles.rowTitle}>{level.label}</Text>
               {prevMissing && (
-                <Text testID={id(`edu-${level.key}-order`)} style={styles.legacyNote}>Fill in {prev!.label} before {level.label}.</Text>
+                <Text testID={id(`edu-${level.key}-order`)} style={styles.legacyNote}>Fill in the {prev!.label} school name before {level.label}.</Text>
               )}
-              <Input testID={id(`edu-${level.key}-school`)} warning={flags?.[`education.${level.key}.school`]} label="School" value={row.school || ''} onChangeText={(t) => setEducation(level.key, 'school', caps(t))} autoCapitalize="characters" />
-              <Input testID={id(`edu-${level.key}-course`)} warning={flags?.[`education.${level.key}.course`]} label="Course" value={row.course || ''} onChangeText={(t) => setEducation(level.key, 'course', caps(t))} autoCapitalize="characters" />
-              <Input testID={id(`edu-${level.key}-year`)} warning={flags?.[`education.${level.key}.year_graduated`]} label="Year Graduated" value={row.year_graduated || ''} onChangeText={(t) => setEducation(level.key, 'year_graduated', t)} keyboardType="number-pad" />
+              <Input testID={id(`edu-${level.key}-school`)} {...warn(`education.${level.key}.school`)} label="School" value={row.school || ''} onChangeText={(t) => setEducation(level.key, 'school', caps(t))} autoCapitalize="characters" />
+              <Input testID={id(`edu-${level.key}-course`)} {...warn(`education.${level.key}.course`)} label="Course" value={row.course || ''} onChangeText={(t) => setEducation(level.key, 'course', caps(t))} autoCapitalize="characters" />
+              <Input testID={id(`edu-${level.key}-year`)} {...warn(`education.${level.key}.year_graduated`)} label="Year Graduated" value={row.year_graduated || ''} onChangeText={(t) => setEducation(level.key, 'year_graduated', t)} keyboardType="number-pad" />
               <Text style={styles.hint}>If undergraduate:</Text>
               <View style={styles.twoCol}>
-                <View style={styles.col}><Input testID={id(`edu-${level.key}-level`)} warning={flags?.[`education.${level.key}.level_reached`]} label="What level?" value={row.level_reached || ''} onChangeText={(t) => setEducation(level.key, 'level_reached', caps(t))} autoCapitalize="characters" /></View>
-                <View style={styles.col}><Input testID={id(`edu-${level.key}-last`)} warning={flags?.[`education.${level.key}.year_last_attended`]} label="Year last attended" value={row.year_last_attended || ''} onChangeText={(t) => setEducation(level.key, 'year_last_attended', t)} keyboardType="number-pad" /></View>
+                <View style={styles.col}><Input testID={id(`edu-${level.key}-level`)} {...warn(`education.${level.key}.level_reached`)} label="What level?" value={row.level_reached || ''} onChangeText={(t) => setEducation(level.key, 'level_reached', caps(t))} autoCapitalize="characters" /></View>
+                <View style={styles.col}><Input testID={id(`edu-${level.key}-last`)} {...warn(`education.${level.key}.year_last_attended`)} label="Year last attended" value={row.year_last_attended || ''} onChangeText={(t) => setEducation(level.key, 'year_last_attended', t)} keyboardType="number-pad" /></View>
               </View>
-              <Input testID={id(`edu-${level.key}-awards`)} warning={flags?.[`education.${level.key}.awards`]} label="Awards Received" value={row.awards || ''} onChangeText={(t) => setEducation(level.key, 'awards', caps(t))} autoCapitalize="characters" />
+              <Input testID={id(`edu-${level.key}-awards`)} {...warn(`education.${level.key}.awards`)} label="Awards Received" value={row.awards || ''} onChangeText={(t) => setEducation(level.key, 'awards', caps(t))} autoCapitalize="characters" />
             </View>
           );
         })}
@@ -473,10 +456,10 @@ export function NsrpForm({
         {rows('training_rows', 3).map((r: any, i: number) => (
           <View key={`tr-${i}`} style={styles.rowCard}>
             <Text style={styles.rowTitle}>{i + 1}.</Text>
-            <Input testID={id(`training-${i + 1}-course`)} warning={flags?.[`training_rows.${i}.course`]} label="Training/Vocational Course" value={r.course || ''} onChangeText={(t) => setRow('training_rows', 3, i, 'course', caps(t))} autoCapitalize="characters" />
-            <Input testID={id(`training-${i + 1}-duration`)} warning={flags?.[`training_rows.${i}.duration`]} label="Duration (mm/dd/yyyy to mm/dd/yyyy)" value={r.duration || ''} onChangeText={(t) => setRow('training_rows', 3, i, 'duration', t)} />
-            <Input testID={id(`training-${i + 1}-institution`)} warning={flags?.[`training_rows.${i}.institution`]} label="Training Institution" value={r.institution || ''} onChangeText={(t) => setRow('training_rows', 3, i, 'institution', caps(t))} autoCapitalize="characters" />
-            <Input testID={id(`training-${i + 1}-cert`)} warning={flags?.[`training_rows.${i}.certificate`]} label="Certificates Received (NC I, NC II, NC III, NC IV, etc.)" value={r.certificate || ''} onChangeText={(t) => setRow('training_rows', 3, i, 'certificate', caps(t))} autoCapitalize="characters" />
+            <Input testID={id(`training-${i + 1}-course`)} {...warn(`training_rows.${i}.course`)} label="Training/Vocational Course" value={r.course || ''} onChangeText={(t) => setRow('training_rows', 3, i, 'course', caps(t))} autoCapitalize="characters" />
+            <Input testID={id(`training-${i + 1}-duration`)} {...warn(`training_rows.${i}.duration`)} label="Duration (mm/dd/yyyy to mm/dd/yyyy)" value={r.duration || ''} onChangeText={(t) => setRow('training_rows', 3, i, 'duration', t)} />
+            <Input testID={id(`training-${i + 1}-institution`)} {...warn(`training_rows.${i}.institution`)} label="Training Institution" value={r.institution || ''} onChangeText={(t) => setRow('training_rows', 3, i, 'institution', caps(t))} autoCapitalize="characters" />
+            <Input testID={id(`training-${i + 1}-cert`)} {...warn(`training_rows.${i}.certificate`)} label="Certificates Received (NC I, NC II, NC III, NC IV, etc.)" value={r.certificate || ''} onChangeText={(t) => setRow('training_rows', 3, i, 'certificate', caps(t))} autoCapitalize="characters" />
           </View>
         ))}
         {legacyBox(!anyRow(full.training_rows), 'trainings')}
@@ -486,18 +469,18 @@ export function NsrpForm({
         <SubTitle text="Eligibility (Civil Service)" />
         {rows('eligibility_rows', 2).map((r: any, i: number) => (
           <View key={`el-${i}`} style={styles.rowCard}>
-            <Input testID={id(`eligibility-${i + 1}`)} warning={flags?.[`eligibility_rows.${i}.eligibility`]} label={`${i + 1}. Eligibility`} value={r.eligibility || ''} onChangeText={(t) => setRow('eligibility_rows', 2, i, 'eligibility', caps(t))} autoCapitalize="characters" />
+            <Input testID={id(`eligibility-${i + 1}`)} {...warn(`eligibility_rows.${i}.eligibility`)} label={`${i + 1}. Eligibility`} value={r.eligibility || ''} onChangeText={(t) => setRow('eligibility_rows', 2, i, 'eligibility', caps(t))} autoCapitalize="characters" />
             <View style={styles.twoCol}>
-              <View style={styles.col}><Input testID={id(`eligibility-${i + 1}-rating`)} warning={flags?.[`eligibility_rows.${i}.rating`]} label="Rating" value={r.rating || ''} onChangeText={(t) => setRow('eligibility_rows', 2, i, 'rating', t)} /></View>
-              <View style={styles.col}><Input testID={id(`eligibility-${i + 1}-date`)} warning={flags?.[`eligibility_rows.${i}.exam_date`]} label="Date of Examination" value={r.exam_date || ''} onChangeText={(t) => setRow('eligibility_rows', 2, i, 'exam_date', t)} /></View>
+              <View style={styles.col}><Input testID={id(`eligibility-${i + 1}-rating`)} {...warn(`eligibility_rows.${i}.rating`)} label="Rating" value={r.rating || ''} onChangeText={(t) => setRow('eligibility_rows', 2, i, 'rating', t)} /></View>
+              <View style={styles.col}><Input testID={id(`eligibility-${i + 1}-date`)} {...warn(`eligibility_rows.${i}.exam_date`)} label="Date of Examination" value={r.exam_date || ''} onChangeText={(t) => setRow('eligibility_rows', 2, i, 'exam_date', t)} /></View>
             </View>
           </View>
         ))}
         <SubTitle text="Professional License (PRC)" />
         {rows('license_rows', 2).map((r: any, i: number) => (
           <View key={`lic-${i}`} style={styles.twoCol}>
-            <View style={styles.col}><Input testID={id(`license-${i + 1}`)} warning={flags?.[`license_rows.${i}.license`]} label={`${i + 1}. License`} value={r.license || ''} onChangeText={(t) => setRow('license_rows', 2, i, 'license', caps(t))} autoCapitalize="characters" /></View>
-            <View style={styles.col}><Input testID={id(`license-${i + 1}-valid`)} warning={flags?.[`license_rows.${i}.valid_until`]} label="Valid Until" value={r.valid_until || ''} onChangeText={(t) => setRow('license_rows', 2, i, 'valid_until', t)} /></View>
+            <View style={styles.col}><Input testID={id(`license-${i + 1}`)} {...warn(`license_rows.${i}.license`)} label={`${i + 1}. License`} value={r.license || ''} onChangeText={(t) => setRow('license_rows', 2, i, 'license', caps(t))} autoCapitalize="characters" /></View>
+            <View style={styles.col}><Input testID={id(`license-${i + 1}-valid`)} {...warn(`license_rows.${i}.valid_until`)} label="Valid Until" value={r.valid_until || ''} onChangeText={(t) => setRow('license_rows', 2, i, 'valid_until', t)} /></View>
           </View>
         ))}
         {legacyBox(!anyRow(full.eligibility_rows) && !anyRow(full.license_rows), 'eligibility_license')}
@@ -509,12 +492,12 @@ export function NsrpForm({
         {rows('work_rows', Math.min(5, Math.max(2, (full.work_rows || []).filter((r: any) => r && Object.values(r).some(has)).length + 1))).map((r: any, i: number, all: any[]) => (
           <View key={`wk-${i}`} style={styles.rowCard}>
             <Text style={styles.rowTitle}>{i + 1}.</Text>
-            <Input testID={id(`work-${i + 1}-company`)} warning={flags?.[`work_rows.${i}.company`]} label="Company Name" value={r.company || ''} onChangeText={(t) => setRow('work_rows', all.length, i, 'company', caps(t))} autoCapitalize="characters" />
-            <Input testID={id(`work-${i + 1}-address`)} warning={flags?.[`work_rows.${i}.address`]} label="Address (City/Municipality)" value={r.address || ''} onChangeText={(t) => setRow('work_rows', all.length, i, 'address', caps(t))} autoCapitalize="characters" />
-            <Input testID={id(`work-${i + 1}-position`)} warning={flags?.[`work_rows.${i}.position`]} label="Position" value={r.position || ''} onChangeText={(t) => setRow('work_rows', all.length, i, 'position', caps(t))} autoCapitalize="characters" />
+            <Input testID={id(`work-${i + 1}-company`)} {...warn(`work_rows.${i}.company`)} label="Company Name" value={r.company || ''} onChangeText={(t) => setRow('work_rows', all.length, i, 'company', caps(t))} autoCapitalize="characters" />
+            <Input testID={id(`work-${i + 1}-address`)} {...warn(`work_rows.${i}.address`)} label="Address (City/Municipality)" value={r.address || ''} onChangeText={(t) => setRow('work_rows', all.length, i, 'address', caps(t))} autoCapitalize="characters" />
+            <Input testID={id(`work-${i + 1}-position`)} {...warn(`work_rows.${i}.position`)} label="Position" value={r.position || ''} onChangeText={(t) => setRow('work_rows', all.length, i, 'position', caps(t))} autoCapitalize="characters" />
             <View style={styles.twoCol}>
-              <View style={styles.col}><Input testID={id(`work-${i + 1}-dates`)} warning={flags?.[`work_rows.${i}.dates`]} label="Inclusive Dates (mm/yyyy to mm/yyyy)" value={r.dates || ''} onChangeText={(t) => setRow('work_rows', all.length, i, 'dates', t)} /></View>
-              <View style={styles.col}><Input testID={id(`work-${i + 1}-status`)} warning={flags?.[`work_rows.${i}.status`]} label="Status (Permanent, Contractual, Part-time, Probationary)" value={r.status || ''} onChangeText={(t) => setRow('work_rows', all.length, i, 'status', t)} /></View>
+              <View style={styles.col}><Input testID={id(`work-${i + 1}-dates`)} {...warn(`work_rows.${i}.dates`)} label="Inclusive Dates (mm/yyyy to mm/yyyy)" value={r.dates || ''} onChangeText={(t) => setRow('work_rows', all.length, i, 'dates', t)} /></View>
+              <View style={styles.col}><Input testID={id(`work-${i + 1}-status`)} {...warn(`work_rows.${i}.status`)} label="Status (Permanent, Contractual, Part-time, Probationary)" value={r.status || ''} onChangeText={(t) => setRow('work_rows', all.length, i, 'status', t)} /></View>
             </View>
           </View>
         ))}
