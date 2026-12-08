@@ -8,7 +8,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect, useNavigation } from 'expo-router';
 import { Button, Input, Card, StatusBadge } from '../../src/components/ui';
-import { NsrpForm, educationOrderProblems } from '../../src/components/NsrpForm';
+import { NsrpForm } from '../../src/components/NsrpForm';
+import { nsrpAnswerProblems, answerProblemMap } from '../../src/utils/nsrpChecks';
 import { SkillPicker } from '../../src/components/SkillPicker';
 import { NSRP_SKILL_CATEGORY, section8SkillIds } from '../../src/utils/skills';
 import { api, getApiError } from '../../src/api/client';
@@ -263,13 +264,13 @@ export default function ProfileScreen() {
   // levels are out of order. The server still checks the same 19 items before a submission.
   const blockedByRequired = () => {
     const missing = getMissingRequiredItems(form, nsrpFullData, selectedSkills).map((m) => m.label);
-    const order = educationOrderProblems(nsrpFullData);
+    const order = nsrpAnswerProblems(form, nsrpFullData).map((p) => p.label);
     if (!missing.length && !order.length) return false;
     setShowRequired(true);
     const lines = [...missing.map((m) => `- ${m}`), ...order.map((o) => `- ${o}`)];
     Alert.alert(
-      'Complete the required items',
-      `Fill in these first (marked in the form):\n\n${lines.slice(0, 10).join('\n')}${lines.length > 10 ? `\n- ${lines.length - 10} more` : ''}`,
+      order.length && lines.length === order.length ? 'Check these answers' : 'Complete the required items',
+      `Fix these first (marked in the form):\n\n${lines.slice(0, 10).join('\n')}${lines.length > 10 ? `\n- ${lines.length - 10} more` : ''}`,
     );
     return true;
   };
@@ -493,6 +494,7 @@ export default function ProfileScreen() {
             }}
             idPrefix="prof"
             required={requiredMarks}
+            checks={showRequired ? answerProblemMap(nsrpAnswerProblems(form, nsrpFullData)) : undefined}
           />
 
           <ProfileSection title="Additional Information (not on the NSRP form)">
