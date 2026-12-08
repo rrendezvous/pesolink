@@ -89,6 +89,10 @@ async function safeRollback(conn) {
   try { await conn.rollback(); } catch (_) { /* connection already closed */ }
 }
 
+// An unconfirmed scan counts only when OCR read the form (stored ocr_status "fields_extracted"); failed readings
+// (blurry photo, not a form, error) and uploads never read do not.
+const READ_OK = `COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ocr_extracted_data, '$.ocr_status')) = 'fields_extracted', FALSE)`;
+
 // GET /api/nsrp/scan-history - the job seeker's earlier scans, so the app can warn before a new scan that
 // may enter the same form twice: confirmed scans (saved into the profile) and scans never confirmed.
 router.get('/scan-history', async (req, res) => {
@@ -98,8 +102,8 @@ router.get('/scan-history', async (req, res) => {
     const [[row]] = await db.query(
       `SELECT COALESCE(SUM(ocr_confirmed = TRUE), 0) AS confirmed_uploads,
               MAX(CASE WHEN ocr_confirmed = TRUE THEN uploaded_at END) AS last_confirmed_at,
-              COALESCE(SUM(ocr_confirmed = FALSE OR ocr_confirmed IS NULL), 0) AS unconfirmed_uploads,
-              MAX(uploaded_at) AS last_upload_at
+              COALESCE(SUM(${READ_OK} AND NOT (ocr_confirmed <=> TRUE)), 0) AS unconfirmed_uploads,
+              MAX(CASE WHEN ${READ_OK} AND NOT (ocr_confirmed <=> TRUE) THEN uploaded_at END) AS last_upload_at
        FROM uploaded_nsrp_forms WHERE job_seeker_id = ?`,
       [jsId],
     );

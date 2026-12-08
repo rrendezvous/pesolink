@@ -64,7 +64,7 @@ const hasLanguage = (full: Record<string, any>) => {
   const ticked = Object.values(langs).some((row: any) => row && typeof row === 'object'
     && Object.entries(row).some(([k, v]) => k !== 'name' && v === true));
   // The tick table decides once it exists; the older typed answer counts only for profiles without it.
-  if (full && typeof full.languages === 'object' && full.languages) return ticked;
+  if (Object.keys(langs).length > 0) return ticked;
   return hasAny(full.language_proficiency, full.language_dialect);
 };
 
