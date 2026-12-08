@@ -175,6 +175,12 @@ export function changeState(current: any, change: ScanChange): ChangeState {
 }
 
 const NAME_KEYS = new Set(['first_name', 'middle_name', 'last_name']);
+// Answers given when the account was made (sign-up or PESO walk-in enrolment), not NSRP form answers.
+const ACCOUNT_KEYS = new Set(['first_name', 'middle_name', 'last_name', 'date_of_birth']);
+/** True when the saved profile already has NSRP form answers (typed or scanned), beyond the sign-up details. */
+export function hasFormAnswers(saved: any): boolean {
+  return leaves(saved, true).some(([key, path]) => !ACCOUNT_KEYS.has(key) && filled(getAt(saved, path)));
+}
 /** True when the saved profile has at least one answer (otherwise there is nothing to compare with).
  * `beyondName`: an answer other than the name typed when the account was made. */
 export function hasSavedAnswers(saved: any, beyondName = false): boolean {

@@ -228,7 +228,7 @@ export function NsrpForm({
         <BirthDateInput testID={id('date_of_birth')} value={value.date_of_birth} onChange={(v) => setBase('date_of_birth', v)} warning={flags?.date_of_birth || required?.date_of_birth} warningPrefix={flags?.date_of_birth ? 'Check: ' : ''} />
         {Text1({ k: "place_of_birth", label: "Place of Birth *", autoCapitalize: "words" })}
         <Choice label="Sex *" options={SEX_OPTIONS} value={value.gender} onSelect={(v) => setBase('gender', v)} testID={id('gender')} warning={tickWarn('gender')} />
-        {Text1({ k: "religion", label: "Religion", autoCapitalize: "words" })}
+        {Text1({ k: "religion", label: "Religion *", autoCapitalize: "words" })}
         <Choice label="Civil Status *" options={CIVIL_OPTIONS} value={value.civil_status} onSelect={(v) => setBase('civil_status', v)} testID={id('civil')} warning={tickWarn('civil_status')} />
 
         <SubTitle text="Present Address *" />
@@ -246,8 +246,8 @@ export function NsrpForm({
           <View style={styles.col}>{Text1({ k: "pagibig_no", label: "PAG-IBIG No." })}</View>
           <View style={styles.col}>{Text1({ k: "philhealth_no", label: "PhilHealth No." })}</View>
         </View>
-        {Text1({ k: "height", label: "Height", placeholder: "e.g., 170 cm" })}
-        {Text1({ k: "email_address", label: "Email Address", keyboardType: "email-address" })}
+        {Text1({ k: "height", label: "Height *", placeholder: "e.g., 170 cm" })}
+        {Text1({ k: "email_address", label: "Email Address *", keyboardType: "email-address" })}
         <View style={styles.twoCol}>
           <View style={styles.col}>{Text1({ k: "landline_number", label: "Landline Number", keyboardType: "phone-pad" })}</View>
           <View style={styles.col}>{Text1({ k: "cell_phone_number", label: "Cellphone Number *", keyboardType: "phone-pad" })}</View>
@@ -381,8 +381,11 @@ export function NsrpForm({
         </View>
       </Section>
 
-      <Section title="III. Language / Dialect Proficiency">
-        <Text style={styles.hint}>Check if applicable.</Text>
+      <Section title="III. Language / Dialect Proficiency *">
+        <Text style={styles.hint}>Tick what you can do in each language or dialect you know (at least one).</Text>
+        {!!required?.languages && (
+          <Text testID={id('languages-required')} style={styles.requiredNote}>Required: tick at least one language or dialect.</Text>
+        )}
         {LANGUAGES.map((lang) => (
           <View key={lang.key} style={styles.langRow}>
             {lang.key === 'other' ? (

@@ -15,7 +15,7 @@ import { api, getApiError } from '../../src/api/client';
 import { sentBackMessage } from '../../src/utils/referral';
 import { birthDateError } from '../../src/utils/dates';
 import {
-  answerText, changeState, compareWithSaved, getAt, hasSavedAnswers, protectSavedAnswers, setAt, type ScanChange,
+  answerText, changeState, compareWithSaved, getAt, hasFormAnswers, hasSavedAnswers, protectSavedAnswers, setAt, type ScanChange,
 } from '../../src/utils/scanChanges';
 import { Colors, Spacing, FontSize, Radius, StatusColors } from '../../src/constants/theme';
 
@@ -140,7 +140,9 @@ export default function UploadNSRP() {
   const [extracting, setExtracting] = useState(false);
   const [confirming, setConfirming] = useState(false);
   // Earlier scans this job seeker already confirmed into the profile (for the double-entry warning).
-  const [scanHistory, setScanHistory] = useState<{ confirmed_uploads: number; last_confirmed_at: string | null } | null>(null);
+  const [scanHistory, setScanHistory] = useState<{
+    confirmed_uploads: number; last_confirmed_at: string | null; unconfirmed_uploads?: number; last_upload_at?: string | null;
+  } | null>(null);
 
   // Only state setters and refs inside, so these keep one identity across renders.
   const resetReview = useCallback(() => {
@@ -338,22 +340,37 @@ export default function UploadNSRP() {
     }
   };
 
-  // Panel revision (Dec 2026): a job seeker who already confirmed a scanned form is warned before a new
-  // scan starts (before the photo is uploaded), because scanning the same form again may be a double entry.
-  // Pages added to the same review (page 2 after page 1) are not asked again.
-  const lastScanDate = scanHistory?.last_confirmed_at ? new Date(scanHistory.last_confirmed_at).toLocaleDateString() : null;
+  // Panel revision (Dec 2026): before a new scan starts (before the photo is uploaded), the job seeker is warned of a
+  // possible double entry when the profile already has NSRP answers (scanned and saved, or typed) or when an earlier
+  // scan was never saved. Pages added to the same review (page 2 after page 1) are not asked again.
+  const fmtDate = (v: string | null | undefined) => (v ? new Date(v).toLocaleDateString() : null);
+  const lastScanDate = fmtDate(scanHistory?.last_confirmed_at);
+  const lastUploadDate = fmtDate(scanHistory?.last_upload_at);
+  const doubleEntryKind: 'scanned' | 'typed' | 'unsaved' | null = (scanHistory?.confirmed_uploads || 0) > 0
+    ? 'scanned'
+    : savedProfile && hasFormAnswers(savedProfile)
+      ? 'typed'
+      : (scanHistory?.unconfirmed_uploads || 0) > 0 ? 'unsaved' : null;
+  const doubleEntryText = doubleEntryKind === 'scanned'
+    ? `You already scanned an NSRP form and saved it to your profile${lastScanDate ? ` (last scan: ${lastScanDate})` : ''}.`
+    : doubleEntryKind === 'typed'
+      ? 'Your profile already has NSRP answers saved (typed in the Profile).'
+      : doubleEntryKind === 'unsaved'
+        ? `You scanned an NSRP form before${lastUploadDate ? ` (${lastUploadDate})` : ''} but did not save it.`
+        : '';
   const uploadAndExtract = () => {
     if (!imageBase64) {
       Alert.alert('No image', 'Please pick or capture an NSRP form first.');
       return;
     }
-    if (!extractedRef.current && (scanHistory?.confirmed_uploads || 0) > 0) {
+    if (!extractedRef.current && doubleEntryKind) {
       Alert.alert(
-        'Already Scanned Before',
-        `You already scanned an NSRP form and saved it to your profile${lastScanDate ? ` (last scan: ${lastScanDate})` : ''}. `
-          + 'If this photo is a page you have not scanned yet (for example page 2), tap Scan Anyway. '
-          + 'Scanning the same page again may be a double entry. Nothing is saved until you review the new reading and '
-          + 'tap Confirm and Save; the fields it reads then replace the same fields in your profile.',
+        'Possible Double Entry',
+        `${doubleEntryText} Entering the same form again may be a double entry.
+
+`
+          + 'Tap Scan Anyway only for a page you have not entered yet (for example page 2) or to update your answers. '
+          + 'Nothing is saved until you tap Confirm and Save.',
         [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Scan Anyway', onPress: () => { runUploadAndExtract(); } },
@@ -384,6 +401,13 @@ export default function UploadNSRP() {
       const newUploadId = upRes.data.upload_id;
       setUploadId(newUploadId);
       setReviewUploadIds((ids) => [...ids, newUploadId]);
+      // This upload is an earlier scan from now on (until it is confirmed): a later scan warns of a double entry.
+      setScanHistory((h) => ({
+        confirmed_uploads: h?.confirmed_uploads || 0,
+        last_confirmed_at: h?.last_confirmed_at ?? null,
+        unconfirmed_uploads: (h?.unconfirmed_uploads || 0) + 1,
+        last_upload_at: new Date().toISOString(),
+      }));
       setUploading(false);
       setExtracting(true);
       stage = 'extract';
@@ -501,9 +525,9 @@ export default function UploadNSRP() {
           <View style={styles.body}>
             <Card style={styles.captureCard}>
               <Text style={styles.section}>Step 1: Capture or select form</Text>
-              {(scanHistory?.confirmed_uploads || 0) > 0 && !extracted && (
+              {!!doubleEntryKind && !extracted && (
                 <Text testID="scan-history-note" style={styles.scanHistoryNote}>
-                  {`You already scanned an NSRP form and saved it${lastScanDate ? ` (last scan: ${lastScanDate})` : ''}. Scan again only for a page you have not scanned yet or to update your answers: scanning the same page twice may be a double entry.`}
+                  {`${doubleEntryText} Scan only a page you have not entered yet, or to update your answers: entering the same form twice may be a double entry.`}
                 </Text>
               )}
               {imageUri ? (

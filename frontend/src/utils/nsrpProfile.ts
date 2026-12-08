@@ -58,17 +58,30 @@ const hasText = (value: any) => String(value ?? '').trim().length > 0;
 const hasAny = (...values: any[]) => values.some(hasText);
 const anyRowFilled = (rows: any[]) => rows.some((r) => r && Object.values(r).some(hasText));
 
-// The 19 required NSRP items (same list as the server: backend/services/nsrpProfileValidation.js).
-export const REQUIRED_ITEM_COUNT = 19;
+// At least one language or dialect with a tick, or an older typed answer (same rule as the server).
+const hasLanguage = (full: Record<string, any>) => {
+  const langs = full && typeof full.languages === 'object' && full.languages ? full.languages : {};
+  const ticked = Object.values(langs).some((row: any) => row && typeof row === 'object'
+    && Object.entries(row).some(([k, v]) => k !== 'name' && v === true));
+  // The tick table decides once it exists; the older typed answer counts only for profiles without it.
+  if (full && typeof full.languages === 'object' && full.languages) return ticked;
+  return hasAny(full.language_proficiency, full.language_dialect);
+};
+
+// The 23 required NSRP items (same list as the server: backend/services/nsrpProfileValidation.js).
+export const REQUIRED_ITEM_COUNT = 23;
 export function getMissingRequiredItems(form: any, full: Record<string, any>, selectedSkills: Set<number>) {
   const checks = [
     { key: 'first_name', label: 'First name', ok: hasText(form.first_name) },
     { key: 'last_name', label: 'Last name', ok: hasText(form.last_name) },
     { key: 'date_of_birth', label: 'Date of birth', ok: hasText(form.date_of_birth) },
     { key: 'place_of_birth', label: 'Place of birth', ok: hasText(full.place_of_birth) },
+    { key: 'religion', label: 'Religion', ok: hasText(full.religion) },
     { key: 'gender', label: 'Sex', ok: hasText(form.gender) },
     { key: 'civil_status', label: 'Civil status', ok: hasText(form.civil_status) },
+    { key: 'height', label: 'Height', ok: hasText(full.height) },
     { key: 'contact_number', label: 'Contact number or cellphone number', ok: hasAny(form.contact_number, full.cell_phone_number, full.landline_number) },
+    { key: 'email_address', label: 'Email address', ok: hasText(full.email_address) },
     { key: 'address', label: 'Present address or house/street/barangay', ok: hasAny(form.address, full.house_street) && hasAny(form.address, full.barangay) },
     { key: 'city', label: 'City/Municipality', ok: hasText(form.city) },
     { key: 'province', label: 'Province', ok: hasText(form.province) },
@@ -78,6 +91,7 @@ export function getMissingRequiredItems(form: any, full: Record<string, any>, se
     { key: 'willing_to_work_immediately', label: 'Willing to work immediately', ok: hasText(full.willing_to_work_immediately) },
     { key: 'four_ps_beneficiary', label: '4Ps beneficiary answer', ok: hasText(full.four_ps_beneficiary) },
     { key: 'education', label: 'Educational background', ok: hasAny(form.education_level, form.course, full.elementary_background, full.secondary_background, full.tertiary_background, full.graduate_studies_background) || anyRowFilled(Object.values(full.education || {})) },
+    { key: 'languages', label: 'Language or dialect', ok: hasLanguage(full) },
     { key: 'preferred_occupation', label: 'Preferred occupation', ok: hasAny(form.preferred_occupation, full.preferred_occupations, ...(full.preferred_occupation_list || [])) },
     { key: 'preferred_work_location', label: 'Preferred work location', ok: hasAny(full.preferred_work_location, full.preferred_local_locations, full.preferred_overseas_locations, ...(full.local_location_list || []), ...(full.overseas_location_list || [])) },
     { key: 'skills', label: 'At least one skill, training, or work experience', ok: selectedSkills.size > 0 || hasAny(full.other_skills_acquired, full.trainings, full.eligibility_license, full.work_experience) || anyRowFilled([...(full.training_rows || []), ...(full.work_rows || []), ...(full.eligibility_rows || []), ...(full.license_rows || [])]) },
@@ -106,8 +120,12 @@ export function parseFullData(value: any) {
   }
 }
 
-/** The editable form and NSRP form data from a saved profile row (GET .../profile). */
-export function formFromProfile(prof: any) {
+/**
+ * The editable form and NSRP form data from a saved profile row (GET .../profile).
+ * signInEmail: a blank NSRP email box starts with the account's sign-in email (only on profiles not yet
+ * PESO-Verified, so opening a verified profile never changes it). Saved only when the profile is saved.
+ */
+export function formFromProfile(prof: any, signInEmail?: string | null) {
   const form = {
     first_name: prof.first_name || '',
     middle_name: prof.middle_name || '',
@@ -126,6 +144,9 @@ export function formFromProfile(prof: any) {
     preferred_occupation: prof.preferred_occupation || '',
   };
   const fullData = normalizeYesNo({ ...defaultNsrpFullData, ...parseFullData(prof.nsrp_full_data) });
+  if (!hasText(fullData.email_address) && hasText(signInEmail) && prof.nsrp_status !== 'verified') {
+    fullData.email_address = String(signInEmail).trim().toLowerCase();
+  }
   return { form, fullData };
 }
 

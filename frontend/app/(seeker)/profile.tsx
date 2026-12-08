@@ -127,6 +127,7 @@ export default function ProfileScreen() {
     );
   }, []);
 
+  const signInEmail = user?.email;
   const loadProfile = useCallback(() => {
     savedSnapshot.current = null;
     draftCheckPending.current = true;
@@ -143,7 +144,7 @@ export default function ProfileScreen() {
         if (!active()) return;
         const prof = p.data.profile;
         setSavedFilled(p.data.referral_requirements?.filled_count ?? null);
-        const { form: loadedForm, fullData: loadedFullData } = formFromProfile(prof);
+        const { form: loadedForm, fullData: loadedFullData } = formFromProfile(prof, signInEmail);
         const loadedSkills = new Set<number>((p.data.skills || []).map((sk: any) => sk.id));
         setForm(loadedForm);
         setNsrpFullData(loadedFullData);
@@ -158,7 +159,7 @@ export default function ProfileScreen() {
         if (active()) setLoading(false);
       }
     })();
-  }, [offerDraft]);
+  }, [offerDraft, signInEmail]);
 
   useFocusEffect(useCallback(() => {
     loadProfile();
@@ -261,7 +262,7 @@ export default function ProfileScreen() {
 
 
   // Panel revision (Dec 2026): Save and Submit both stop while a required item is blank or the education
-  // levels are out of order. The server still checks the same 19 items before a submission.
+  // levels are out of order. The server still checks the same 23 items before a submission.
   const blockedByRequired = () => {
     const missing = getMissingRequiredItems(form, nsrpFullData, selectedSkills).map((m) => m.label);
     const order = nsrpAnswerProblems(form, nsrpFullData).map((p) => p.label);

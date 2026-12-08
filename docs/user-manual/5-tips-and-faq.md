@@ -28,7 +28,7 @@ No. You can type the whole profile yourself.
 Reading a photo can take up to about a minute, longer if several people scan at the same time. Wait for "OCR Complete". If it fails, try a clearer photo or type the answers.
 
 **The SAVE AND SUBMIT TO PESO button is grey.**
-All 19 required items must be filled in and the certification box ticked. The **Required NSRP items** card on **Profile** lists what is still missing.
+All 23 required items must be filled in and the certification box ticked. The **Required NSRP items** card on **Profile** lists what is still missing.
 
 **I can't find a button.**
 Many screens are longer than the phone screen. Scroll down; buttons like **SAVE PROFILE** and **CONFIRM AND SAVE** are at the bottom.
