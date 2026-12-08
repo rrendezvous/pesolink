@@ -89,18 +89,26 @@ async function safeRollback(conn) {
   try { await conn.rollback(); } catch (_) { /* connection already closed */ }
 }
 
-// GET /api/nsrp/scan-history - the job seeker's earlier CONFIRMED scans, so the app can warn before a
-// second scan that may enter the same form twice.
+// GET /api/nsrp/scan-history - the job seeker's earlier scans, so the app can warn before a new scan that
+// may enter the same form twice: confirmed scans (saved into the profile) and scans never confirmed.
 router.get('/scan-history', async (req, res) => {
   try {
     const jsId = await getJobSeekerId(req.user.id);
     if (!jsId) return res.status(404).json({ error: 'Profile not found' });
     const [[row]] = await db.query(
-      `SELECT COUNT(*) AS confirmed_uploads, MAX(uploaded_at) AS last_confirmed_at
-       FROM uploaded_nsrp_forms WHERE job_seeker_id = ? AND ocr_confirmed = TRUE`,
+      `SELECT COALESCE(SUM(ocr_confirmed = TRUE), 0) AS confirmed_uploads,
+              MAX(CASE WHEN ocr_confirmed = TRUE THEN uploaded_at END) AS last_confirmed_at,
+              COALESCE(SUM(ocr_confirmed = FALSE OR ocr_confirmed IS NULL), 0) AS unconfirmed_uploads,
+              MAX(uploaded_at) AS last_upload_at
+       FROM uploaded_nsrp_forms WHERE job_seeker_id = ?`,
       [jsId],
     );
-    res.json({ confirmed_uploads: Number(row.confirmed_uploads), last_confirmed_at: row.last_confirmed_at });
+    res.json({
+      confirmed_uploads: Number(row.confirmed_uploads),
+      last_confirmed_at: row.last_confirmed_at,
+      unconfirmed_uploads: Number(row.unconfirmed_uploads),
+      last_upload_at: row.last_upload_at,
+    });
   } catch (err) {
     console.error('[NSRP scan history]', err.message);
     res.status(500).json({ error: 'Failed to load scan history' });

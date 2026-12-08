@@ -35,7 +35,7 @@ The usual order is:
    - Type the date of birth as **mm/dd/yyyy** (for example 03/14/1999).
    - Your answers are saved in capital letters, like the paper form's block letters.
    - Where the paper form says to write "NA", leave the item blank.
-3. The **Required NSRP items** card at the top shows how many of the 19 required items are filled in and lists the missing ones.
+3. The **Required NSRP items** card at the top shows how many of the 23 required items are filled in and lists the missing ones.
 4. Scroll to the bottom and tap **SAVE PROFILE** to keep your answers. You can come back and continue at any time.
 5. You can also fill in the form from a photo of your paper NSRP form. See [2.2 Optional: fill in the form by scanning it](#22-optional-fill-in-the-form-by-scanning-it).
 
@@ -77,9 +77,9 @@ The skills you pick here are the ones compared with each job's required skills. 
 
 <img src="images/job-seeker-submit.jpg" width="260" alt="Certification and Save and Submit to PESO"> <img src="images/job-seeker-submit-sent.jpg" width="260" alt="Sent to PESO message"> <img src="images/job-seeker-status-submitted.jpg" width="260" alt="Status Submitted">
 
-1. When all 19 required items are filled in (the card shows **19/19**), read the **certification** text at the top of **Profile** and tick its box. It replaces the signature on the paper form.
+1. When all 23 required items are filled in (the card shows **23/23**), read the **certification** text at the top of **Profile** and tick its box. It replaces the signature on the paper form.
 2. Tap **SAVE AND SUBMIT TO PESO**. The app shows "Sent to PESO".
-   - The button stays grey until all 19 items are filled in and the box is ticked. If it is grey, check the list of missing items on the card.
+   - The button stays grey until all 23 items are filled in and the box is ticked. If it is grey, check the list of missing items on the card.
 3. Your status changes to **Submitted**. PESO checks it once.
 
 | Status | Meaning |

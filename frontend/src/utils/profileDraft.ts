@@ -1,6 +1,6 @@
 // ============================================================
 // Profile draft on this phone (final defense revision, Dec 2026)
-// Save Profile needs all 19 required items, and the NSRP form is long. So that a job seeker who closes
+// Save Profile needs all 23 required items, and the NSRP form is long. So that a job seeker who closes
 // the app halfway does not lose the typing, the Profile screen keeps an automatic draft of the unsaved
 // answers in the app's private storage on this phone:
 //   - one draft per account (key includes the user id); other accounts on the phone never see it

@@ -75,7 +75,7 @@ PESO verifies each job seeker's NSRP profile once; verified job seekers then app
 (This replaced the per-job PESO review described in proposal V11.49.)
 
 1. **NSRP-Based Profile (one per job seeker)**
-   - The job seeker completes the 19 required NSRP items (manually or with optional OCR assistance), ticks the certification, and taps **Save and Submit to PESO** (**Save and Resubmit to PESO** after a return).
+   - The job seeker completes the 23 required NSRP items (manually or with optional OCR assistance), ticks the certification, and taps **Save and Submit to PESO** (**Save and Resubmit to PESO** after a return).
 
 2. **NSRP Status - updated by PESO Admin, once**
    - `not_submitted` - incomplete or not yet sent to PESO.

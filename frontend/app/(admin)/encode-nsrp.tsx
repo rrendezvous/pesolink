@@ -61,7 +61,7 @@ export default function EncodeNsrp() {
         const [p, s] = await Promise.all([api.get(`/admin/encode/${id}`), api.get('/skills')]);
         if (token !== loadToken.current) return;
         const prof = p.data.profile;
-        const { form: f, fullData } = formFromProfile(prof);
+        const { form: f, fullData } = formFromProfile(prof, prof.email);
         const k = new Set<number>((p.data.skills || []).map((sk: any) => sk.id));
         setForm(f);
         setFull(fullData);
