@@ -167,7 +167,17 @@ console.log('Required items: religion, height, email address, language (23 in al
   const up = await call('POST', '/nsrp/upload', t, { image_base64: `data:image/jpeg;base64,${img}` });
   check('upload accepted', up.status === 200 || up.status === 201, JSON.stringify(up.data));
   h = (await call('GET', '/nsrp/scan-history', t)).data;
-  check('unsaved scan counted', h.confirmed_uploads === 0 && h.unconfirmed_uploads === 1 && !!h.last_upload_at && h.last_confirmed_at === null, JSON.stringify(h));
+  check('upload not read yet: not counted', h.unconfirmed_uploads === 0 && h.last_upload_at === null, JSON.stringify(h));
+  const ex = await call('POST', '/nsrp/extract', t, { upload_id: up.data.upload_id });
+  check('sample page read', ex.data?.ocr_status === 'fields_extracted', ex.data?.ocr_status);
+  h = (await call('GET', '/nsrp/scan-history', t)).data;
+  check('unsaved scan that was read: counted', h.confirmed_uploads === 0 && h.unconfirmed_uploads === 1 && !!h.last_upload_at && h.last_confirmed_at === null, JSON.stringify(h));
+  // A failed reading (not a form) does not count.
+  const blank = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const up2 = await call('POST', '/nsrp/upload', t, { image_base64: `data:image/png;base64,${blank}` });
+  const ex2 = await call('POST', '/nsrp/extract', t, { upload_id: up2.data?.upload_id });
+  h = (await call('GET', '/nsrp/scan-history', t)).data;
+  check('failed reading not counted', ex2.data?.ocr_status !== 'fields_extracted' && h.unconfirmed_uploads === 1, `${ex2.data?.ocr_status} ${JSON.stringify(h)}`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

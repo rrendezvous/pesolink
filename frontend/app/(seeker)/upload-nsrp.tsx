@@ -401,13 +401,6 @@ export default function UploadNSRP() {
       const newUploadId = upRes.data.upload_id;
       setUploadId(newUploadId);
       setReviewUploadIds((ids) => [...ids, newUploadId]);
-      // This upload is an earlier scan from now on (until it is confirmed): a later scan warns of a double entry.
-      setScanHistory((h) => ({
-        confirmed_uploads: h?.confirmed_uploads || 0,
-        last_confirmed_at: h?.last_confirmed_at ?? null,
-        unconfirmed_uploads: (h?.unconfirmed_uploads || 0) + 1,
-        last_upload_at: new Date().toISOString(),
-      }));
       setUploading(false);
       setExtracting(true);
       stage = 'extract';
@@ -437,6 +430,14 @@ export default function UploadNSRP() {
       setOcrMessage(exRes.data.notice || exRes.data.error_message || '');
       
       if (nextStatus === 'fields_extracted') {
+        // A scan that read the form counts as an earlier scan from now on (until it is confirmed), so a later
+        // scan warns of a double entry. Failed readings (blurry photo, not a form) do not count.
+        setScanHistory((h) => ({
+          confirmed_uploads: h?.confirmed_uploads || 0,
+          last_confirmed_at: h?.last_confirmed_at ?? null,
+          unconfirmed_uploads: (h?.unconfirmed_uploads || 0) + 1,
+          last_upload_at: new Date().toISOString(),
+        }));
         const title = nextPageType === 'page2' ? 'Page 2 OCR Complete' : 'OCR Complete';
         Alert.alert(title, 'Text was extracted into editable fields. Please scroll down to review and edit before saving.');
       }
