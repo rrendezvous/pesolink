@@ -35,7 +35,7 @@ export default function SeekerDashboard() {
         api.get('/job-seeker/profile'),
         api.get('/applications/my-applications'),
         api.get('/notifications'),
-        api.get('/skills'),
+        api.get('/skills').catch(() => ({ data: { skills: [] } })),
       ]);
       setProfile(pRes.data.profile);
       const picked = new Set<number>((pRes.data.skills || []).map((sk: any) => sk.id));
