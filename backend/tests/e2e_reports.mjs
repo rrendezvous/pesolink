@@ -1,4 +1,5 @@
-// End-to-end checks: PESO Admin reports (PESO Misamis Oriental's own 3 reports: Registered and Referred, Placed, LMI).
+// End-to-end checks: PESO Admin reports (PESO Misamis Oriental's own 4 reports: Registered and Referred, Placed,
+// Job Vacancies Solicited, LMI) and the local / overseas rule for work locations (services/workLocation.js).
 // Counting rules: docs/REPORTS_COUNTING_RULES.md.
 // Records are made through the API, then their dates are moved into a past test period (March 2001) right at the
 // edges of the period in Philippine time, so every number is known exactly. Run on a freshly reset test database.
@@ -84,8 +85,8 @@ await setTime('users', 'created_at', regs[2].user_id, '2001-03-31 23:59');
 await setTime('users', 'created_at', regs[3].user_id, '2001-04-01 00:00');
 
 // Job posts: P1 (3 vacancies) in, P2 (4 vacancies) out (April), P3 (5 vacancies) in but a draft.
-const post = async (title, vacancies) => (await call('POST', '/employer/jobs', empT, {
-  job_title: title, job_description: 'Report test post.', job_type: 'full-time', location: 'Cagayan de Oro City', vacancies,
+const post = async (title, vacancies, location = 'Cagayan de Oro City', token = empT) => (await call('POST', '/employer/jobs', token, {
+  job_title: title, job_description: 'Report test post.', job_type: 'full-time', location, vacancies,
 })).data;
 const p1 = await post(`Report Test P1 ${stamp}`, 3);
 const p2 = await post(`Report Test P2 ${stamp}`, 4);
@@ -96,6 +97,17 @@ await setTime('job_posts', 'posted_at', pid(p1), '2001-03-10 09:00');
 await setTime('job_posts', 'posted_at', pid(p2), '2001-04-02 09:00');
 await setTime('job_posts', 'posted_at', pid(p3), '2001-03-11 09:00');
 await conn.query("UPDATE job_posts SET status = 'draft' WHERE id = ?", [pid(p3)]);
+// Job Vacancies Solicited: P4 overseas (Dubai, UAE; same company as P1, so it is in both parts), P5 local
+// (El Salvador City is a city in Misamis Oriental, not the country), P6 a closed post (still counted).
+const empT2 = await login('hr@northstar.ph', 'Test@123');
+const p4 = await post(`Report Test P4 ${stamp}`, 6, 'Dubai, UAE');
+const p5 = await post(`Report Test P5 ${stamp}`, 2, 'El Salvador City', empT2);
+const p6 = await post(`Report Test P6 ${stamp}`, 1, 'Tagoloan, Misamis Oriental', empT2);
+check('3 more test job posts made (overseas, El Salvador City, closed)', !!pid(p4) && !!pid(p5) && !!pid(p6), JSON.stringify(p5));
+await setTime('job_posts', 'posted_at', pid(p4), '2001-03-12 09:00');
+await setTime('job_posts', 'posted_at', pid(p5), '2001-03-31 23:59');
+await setTime('job_posts', 'posted_at', pid(p6), '2001-03-01 00:00');
+await conn.query("UPDATE job_posts SET status = 'closed' WHERE id = ?", [pid(p6)]);
 
 // Referrals (PESO-verified Maria and Ana apply), dates moved through the status history.
 const apply = async (token, jobId) => (await call('POST', '/applications', token, { job_post_id: jobId })).data;
@@ -235,10 +247,28 @@ const lmi = pm.data.lmi;
 check('LMI registered: 2, female 50.00%, male 50.00%', lmi.registered.total === 2 && lmi.registered.female_percent === 50 && lmi.registered.male_percent === 50, JSON.stringify(lmi.registered));
 check('LMI age groups: PSA groups + Not given (last), adding up to 2', lmi.age_groups[lmi.age_groups.length - 1].label === 'Not given'
   && lmi.age_groups.reduce((t, g) => t + g.total, 0) === 2, JSON.stringify(lmi.age_groups));
-check('LMI vacancies solicited: 3 from 1 post', lmi.vacancies_solicited.total === 3 && lmi.vacancies_solicited.job_posts === 1);
+check('LMI vacancies solicited: 12 from 4 posts (P1 3 + P4 6 + P5 2 + closed P6 1; April P2 and draft P3 left out)',
+  lmi.vacancies_solicited.total === 12 && lmi.vacancies_solicited.job_posts === 4, JSON.stringify(lmi.vacancies_solicited));
+check('LMI vacancies: local 6 (50.00%), overseas 6 (50.00%)', lmi.vacancies_solicited.local === 6 && lmi.vacancies_solicited.overseas === 6
+  && lmi.vacancies_solicited.local_percent === 50 && lmi.vacancies_solicited.overseas_percent === 50, JSON.stringify(lmi.vacancies_solicited));
+const vs = pm.data.vacancies;
+check('Job Vacancies Solicited: title, LOCAL and OVERSEAS parts', vs?.title === 'JOB VACANCIES SOLICITED'
+  && vs.local.title === 'LOCAL JOB VACANCIES UPDATES' && vs.overseas.title === 'OVERSEAS JOB VACANCIES UPDATES', JSON.stringify(vs));
+const ourLocal = vs.local.companies.map((c) => ({ ...c, jobs: c.jobs.filter((j) => j.position.includes(String(stamp))) })).filter((c) => c.jobs.length);
+check('local part: companies in order of their first post (Northstar P6 on Mar 1, then TechCorp P1); jobs in post order',
+  ourLocal.length === 2 && /NORTHSTAR/.test(ourLocal[0].company) && /TECHCORP/.test(ourLocal[1].company)
+  && ourLocal[0].jobs.map((j) => j.position).join() === `REPORT TEST P6 ${stamp},REPORT TEST P5 ${stamp}`, JSON.stringify(ourLocal));
+check('local part: company totals (Northstar 3, TechCorp 3), El Salvador City counted as local', ourLocal[0].total === 3 && ourLocal[1].total === 3
+  && ourLocal[0].jobs[1].location === 'EL SALVADOR CITY' && vs.local.total === 6);
+check('overseas part: TechCorp, P4, 6 vacancies, DUBAI, UAE (the same company is in both parts)', vs.overseas.companies.length === 1
+  && /TECHCORP/.test(vs.overseas.companies[0].company) && vs.overseas.companies[0].jobs[0].location === 'DUBAI, UAE'
+  && vs.overseas.companies[0].total === 6 && vs.overseas.total === 6, JSON.stringify(vs.overseas));
+check('Job Vacancies Solicited total = LMI total (same job posts)', vs.total === lmi.vacancies_solicited.total && vs.local.total + vs.overseas.total === vs.total);
 check('LMI placed out of referred: 1 / 3 = 33.33%', lmi.referred === 3 && lmi.placed === 1 && lmi.placed_percent_of_referred === 33.33, JSON.stringify(lmi));
 const emptyPeso = (await peso(adminT, '1999-01-01', '1999-01-31')).data;
 check('empty period: no rows, zero totals, percent none', emptyPeso.registered_referred.rows.length === 0 && emptyPeso.placed.rows.length === 0 && emptyPeso.lmi.placed_percent_of_referred === null);
+check('empty period: no vacancies, local/overseas percent none', emptyPeso.vacancies.total === 0 && !emptyPeso.vacancies.local.companies.length
+  && !emptyPeso.vacancies.overseas.companies.length && emptyPeso.lmi.vacancies_solicited.local_percent === null && emptyPeso.lmi.vacancies_solicited.overseas_percent === null);
 
 // Age: counted on the last day of the period
 const [[anaDob]] = await conn.query("SELECT DATE_FORMAT(date_of_birth, '%Y-%m-%d') AS d FROM job_seekers WHERE id = ?", [ana.id]);
@@ -260,9 +290,10 @@ check('Excel download: xlsx type, zip file, .xlsx name',
   xlFile.status === 200 && /spreadsheetml/.test(xlFile.headers.get('content-type')) && xlBuf.slice(0, 2).toString() === 'PK'
   && /filename="PESO-Reports-2001-03-01-to-2001-03-31\.xlsx"/.test(xlFile.headers.get('content-disposition') || ''), xlFile.headers.get('content-disposition'));
 const parts = unzipText(xlBuf);
-check('Excel has the workbook parts and 3 sheets', !!parts['[Content_Types].xml'] && !!parts['xl/workbook.xml'] && !!parts['xl/styles.xml']
-  && ['sheet1', 'sheet2', 'sheet3'].every((n) => !!parts[`xl/worksheets/${n}.xml`]), Object.keys(parts).join(','));
-check('sheet names: Registered and Referred, Placed, LMI', /name="Registered and Referred"/.test(parts['xl/workbook.xml']) && /name="Placed"/.test(parts['xl/workbook.xml']) && /name="LMI"/.test(parts['xl/workbook.xml']));
+check('Excel has the workbook parts and 4 sheets', !!parts['[Content_Types].xml'] && !!parts['xl/workbook.xml'] && !!parts['xl/styles.xml']
+  && ['sheet1', 'sheet2', 'sheet3', 'sheet4'].every((n) => !!parts[`xl/worksheets/${n}.xml`]) && !parts['xl/worksheets/sheet5.xml'], Object.keys(parts).join(','));
+check('sheet names in PESO\'s order: Registered and Referred, Placed, Job Vacancies Solicited, LMI',
+  /name="Registered and Referred".*name="Placed".*name="Job Vacancies Solicited".*name="LMI"/s.test(parts['xl/workbook.xml']));
 const s1 = parts['xl/worksheets/sheet1.xml'];
 check('sheet 1: PESO title, month, 12 column headings, Referred As/To', s1.includes('JOB APPLICANTS REGISTERED AND REFERRED') && s1.includes('For the Month of March 2001')
   && s1.includes('Names of Applicants') && s1.includes('Educational Qualification') && s1.includes('Referred As') && s1.includes('Referred To'));
@@ -272,8 +303,11 @@ const emptyXl = await fetch(`${ROOT}${(await call('POST', '/admin/reports/peso/l
 const emptyParts = unzipText(Buffer.from(await emptyXl.arrayBuffer()));
 const e1 = emptyParts['xl/worksheets/sheet1.xml'] || '';
 const e2 = emptyParts['xl/worksheets/sheet2.xml'] || '';
+const e3 = emptyParts['xl/worksheets/sheet3.xml'] || '';
 check('empty month: one row of "-" in every column (no sentence; PESO writes "-")',
   (e1.match(/>-<\/t>/g) || []).length >= 12 && (e2.match(/>-<\/t>/g) || []).length >= 7 && !/No job applicants/.test(e1 + e2));
+check('empty month, Job Vacancies Solicited: a row of "-" in both parts, totals 0', (e3.match(/>-<\/t>/g) || []).length >= 12
+  && (e3.match(/TOTAL VACANCIES/g) || []).length === 2 && !/<f>/.test(e3));
 const emptyPdf = Buffer.from(await (await fetch(`${ROOT}${(await call('POST', '/admin/reports/peso/link?from=1999-01-01&to=1999-01-31&format=pdf', adminT, {})).data.url}`)).arrayBuffer()).toString('latin1');
 check('empty month PDF: "-" cells, no sentence', emptyPdf.includes('(-) Tj') && !emptyPdf.includes('No job applicants'));
 check('sheet 1: Prepared by name in capitals + position', s1.includes('Prepared by:') && s1.includes('JUANA DELA CRUZ') && s1.includes('Administrative Aide I'));
@@ -281,18 +315,32 @@ check('signature text cleaned: control character removed, at most 80 characters'
 check('Folio landscape page setup (as PESO\'s file)', /paperSize="14" orientation="landscape"/.test(s1));
 const s2 = parts['xl/worksheets/sheet2.xml'];
 check('sheet 2: LAST REFERRED / PLACED / DATE and Maria\'s row', s2.includes('LAST REFERRED') && s2.includes('PLACED') && s2.includes('DATE') && s2.includes('03/20/2001') && /SANTOS, MARIA/.test(s2));
-check('sheet 3: LMI sections + empty analysis boxes + activities table', parts['xl/worksheets/sheet3.xml'].includes('JOB VACANCIES SOLICITED')
-  && parts['xl/worksheets/sheet3.xml'].includes('Analysis A.') && parts['xl/worksheets/sheet3.xml'].includes('ACTIVITIES/PROGRAMS IMPLEMENTED'));
+const s3 = parts['xl/worksheets/sheet3.xml'];
+check('sheet 3: LOCAL and OVERSEAS JOB VACANCIES UPDATES, the month, PESO\'s 6 column headings', s3.includes('LOCAL JOB VACANCIES UPDATES')
+  && s3.includes('OVERSEAS JOB VACANCIES UPDATES') && (s3.match(/For the Month of March 2001/g) || []).length === 2
+  && ['NO.', 'NAME OF COMPANY/ESTABLISHMENT', 'VACANT POSITION/S', 'NUMBER OF VACANCIES', 'TOTAL NO. OF VACANCIES', 'WORK LOCATION'].every((h) => s3.includes(`>${h}<`)));
+check('sheet 3: rows (positions, El Salvador City, Dubai)', s3.includes(`REPORT TEST P5 ${stamp}`) && s3.includes('EL SALVADOR CITY') && s3.includes('DUBAI, UAE'));
+check('sheet 3: company totals and part totals are SUM formulas (editable)', /<f>SUM\(D\d+:D\d+\)<\/f>/.test(s3)
+  && (s3.match(/TOTAL VACANCIES/g) || []).length === 2 && /<f>SUM\(E\d+:E\d+\)<\/f><v>6<\/v>/.test(s3));
+check('sheet 3: Prepared by / Noted by, no seal picture', s3.includes('Prepared by:') && s3.includes('JUANA DELA CRUZ') && !/<drawing /.test(s3));
+const m3 = [...s3.matchAll(/<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"\/>/g)].map((m) => [m[1], +m[2], m[3], +m[4]]);
+check('sheet 3: no overlapping merged cells', m3.length >= 4 && !m3.some((a, i) => m3.some((b, j) => j > i && a[1] <= b[3] && b[1] <= a[3] && a[0] <= b[2] && b[0] <= a[2])));
+const s4 = parts['xl/worksheets/sheet4.xml'];
+check('sheet 4: LMI sections + LOCAL / OVERSEAS vacancies + empty analysis boxes + activities table', s4.includes('JOB VACANCIES SOLICITED')
+  && s4.includes('>LOCAL<') && s4.includes('>OVERSEAS<') && s4.includes('Analysis A.') && s4.includes('ACTIVITIES/PROGRAMS IMPLEMENTED'));
 const merges = [...s1.matchAll(/<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"\/>/g)].map((m) => [m[1], +m[2], m[3], +m[4]]);
 const overlap = merges.some((a, i) => merges.some((b, j) => j > i && a[1] <= b[3] && b[1] <= a[3] && a[0] <= b[2] && b[0] <= a[2]));
 check('no overlapping merged cells (Excel would refuse the file)', merges.length > 10 && !overlap);
 const pdfLink = await pesoLink('pdf', adminT, signers);
 const pdfFile = await fetch(`${ROOT}${pdfLink.data.url}`);
 const pdfText = Buffer.from(await pdfFile.arrayBuffer()).toString('latin1');
-check('PDF download: PESO layout, 3 pages, .pdf name', pdfFile.status === 200 && pdfText.startsWith('%PDF-1.4') && /\/Count 3 >>/.test(pdfText)
+check('PDF download: PESO layout, 4 pages, .pdf name', pdfFile.status === 200 && pdfText.startsWith('%PDF-1.4') && /\/Count 4 >>/.test(pdfText)
   && /filename="PESO-Reports-2001-03-01-to-2001-03-31\.pdf"/.test(pdfFile.headers.get('content-disposition') || ''));
 check('PDF has the titles, the month, a name and the signer', pdfText.includes('(JOB APPLICANTS REGISTERED AND REFERRED)') && pdfText.includes('(JOB APPLICANTS PLACED)')
   && pdfText.includes('(LABOR MARKET INFORMATION UPDATES)') && pdfText.includes('(For the Month of March 2001)') && pdfText.includes('(SANTOS, MARIA') && pdfText.includes('(JUANA DELA CRUZ)'));
+check('PDF: Job Vacancies Solicited page (LOCAL + OVERSEAS parts, Dubai row) and LMI local / overseas', pdfText.includes('(LOCAL JOB VACANCIES UPDATES)')
+  && pdfText.includes('(OVERSEAS JOB VACANCIES UPDATES)') && pdfText.includes('(DUBAI, UAE)') && pdfText.includes('(TOTAL VACANCIES)')
+  && pdfText.includes('(OVERSEAS)') && pdfText.includes('(50.00%)'));
 check('Excel: the Province seal picture on sheets 1 and 2 (as in PESO files)', !!parts['xl/media/image1.jpeg'] && !!parts['xl/media/image2.jpeg']
   && /<drawing r:id="rId1"\/>/.test(s1) && !!parts['xl/drawings/drawing1.xml'] && !parts['xl/drawings/drawing3.xml']);
 check('Excel: no extra notes (only what the PESO format has)', !Object.keys(parts).filter((k) => k.startsWith('xl/worksheets/sheet')).some((k) => /Note:|PESO-Link|to be written/.test(parts[k])));
@@ -305,6 +353,30 @@ const noSig = await fetch(`${ROOT}${(await pesoLink('xlsx', adminT)).data.url}`)
 check('no signer names: blank signature lines (download still works)', noSig.status === 200 && !unzipText(Buffer.from(await noSig.arrayBuffer()))['xl/worksheets/sheet1.xml'].includes('JUANA'));
 const forgedPeso = jwt.sign({ by: employerUser, from: '2001-03-01', to: '2001-03-31', kind: 'peso', fmt: 'xlsx' }, reportKey, { audience: 'report-pdf', expiresIn: 60, algorithm: 'HS256' });
 check('a PESO report code naming a non-admin account -> 403', (await fetch(`${ROOT}/api/admin/reports/file/${forgedPeso}`)).status === 403);
+
+// ---- Local / overseas rule (services/workLocation.js) ----
+const { workLocationKind, OVERSEAS_WORDS, words } = require(path.join(backendDir, 'services', 'workLocation.js'));
+const places = require(path.join(backendDir, 'services', 'nsrpPlaceNames.json'));
+// Work locations as PESO wrote them in its own Job Vacancies Solicited file (January to October 2025)
+const pesoOverseas = ['UAE', 'Dubai, UAE', 'Qatar', 'Germany', 'Canada', 'London', 'Al Jubail, Kingdom of Saudi Arabia', 'OVERSEAS'];
+const pesoLocal = ['Claveria', 'Cagayan de Oro', 'Cagayan de Oro City', 'CdO City', 'Del Monte Bugo, CDO', 'Amoros, El Salvador City', 'El Salvador City',
+  'El Salvador, Opol, Alubijid', 'Northern Mindanao', 'Villanueva, Gingoog and Camiguin', 'Upper Puerto, CdO City', 'Manolo Fortich Bukidnon',
+  'Iligan', 'Surigao/Butuan/Agusan Area', 'Cebu, Samal, Butuan and Ozamis City', 'Davao City', 'Iloilo City', 'Legaspi/Daraga', 'Gensan', 'SM Uptown',
+  'Brgy. Tambobong-\nBalacanas, Villanueva,', 'Initao (1), CDO (2)', 'Kinawe/Libertad', 'Clark', 'Basco', 'Siargao'];
+check('PESO\'s own overseas work locations -> overseas', pesoOverseas.every((l) => workLocationKind(l) === 'overseas'), pesoOverseas.filter((l) => workLocationKind(l) !== 'overseas').join(' | '));
+check('PESO\'s own local work locations -> local', pesoLocal.every((l) => workLocationKind(l) === 'local'), pesoLocal.filter((l) => workLocationKind(l) !== 'local').join(' | '));
+const kinds = { 'El Salvador': 'local', 'Mexico, Pampanga': 'local', 'Jordan, Guimaras': 'local', 'Valencia City, Bukidnon': 'local', 'Makati, Philippines': 'local',
+  '': 'local', '   ': 'local', 'Brgy.Carmen, CDO': 'local', 'San Jose, California, United States': 'overseas', 'U.S.A.': 'overseas', 'u.k.': 'overseas',
+  'Dubai, United Arab Emirates': 'overseas', 'Riyadh': 'overseas', "Côte d'Ivoire": 'overseas', 'Hong Kong': 'overseas', 'Valencia, Spain': 'overseas',
+  'Abroad': 'overseas', 'Taipei, Taiwan': 'overseas', 'Kuwait': 'overseas' };
+const wrongKinds = Object.entries(kinds).filter(([l, k]) => workLocationKind(l) !== k);
+check('local / overseas edge cases (El Salvador, Mexico Pampanga, San Jose California, U.S.A., blank ...)', !wrongKinds.length, JSON.stringify(wrongKinds));
+const allPh = [...places.provinces, ...places.cities, ...places.municipalities, ...places.barangays].map(words);
+check('no overseas short form or city is also a Philippine place name (incl. barangays)', !OVERSEAS_WORDS.some((w) => allPh.some((n) => n.includes(words(w)))),
+  OVERSEAS_WORDS.filter((w) => allPh.some((n) => n.includes(words(w)))).join());
+const fs = require('fs');
+const appCountries = fs.readFileSync(path.join(backendDir, '..', 'frontend', 'src', 'constants', 'countries.ts'), 'utf8').split('COUNTRIES')[1].match(/'[^']+'|"[^"]+"/g).map((x) => x.slice(1, -1));
+check('backend country list = the app\'s NSRP country list', JSON.stringify(require(path.join(backendDir, 'services', 'countryNames.json')).countries) === JSON.stringify(appCountries));
 
 await conn.end();
 console.log(`\nReports: ${pass} passed, ${fail} failed`);
