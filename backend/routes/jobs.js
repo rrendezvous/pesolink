@@ -13,7 +13,9 @@ const router = express.Router();
 
 // GET /api/jobs - list active jobs with search/filter
 router.get('/', authenticate, async (req, res) => {
-  const { search, job_type, location } = req.query;
+  // Only plain text counts (a repeated ?job_type=a&job_type=b arrives as a list and would break the query)
+  const text = (v) => (typeof v === 'string' ? v : '');
+  const search = text(req.query.search), job_type = text(req.query.job_type), location = text(req.query.location);
   try {
     let sql = `
       SELECT jp.*, e.company_name, e.business_type

@@ -394,6 +394,34 @@ for (const [m, p] of [['PUT', '/notifications/abc/read'], ['DELETE', '/job-seeke
   check(`${m} ${p} -> 404 (not 500)`, r.status === 404, `${r.status} ${JSON.stringify(r.data)}`);
 }
 
+// Values of the wrong kind (a number, true, a list ...) or odd query strings: a clear 400/401 or a normal answer,
+// never "Internal server error" and never saved as odd text
+{
+  const r1 = await call('GET', '/jobs?job_type=a&job_type=b', mariaT);
+  check('job search with a repeated filter -> 200 (not 500)', r1.status === 200, `${r1.status}`);
+  const r2 = await call('GET', '/admin/job-seekers/1/nsrp-forms?offset=99999999999999999999', adminT);
+  check('form photos with a huge offset -> 200, no photos', r2.status === 200 && Array.isArray(r2.data?.forms) && !r2.data.forms.length, `${r2.status}`);
+  for (const pw of [12345, true, ['x']]) {
+    const r = await call('POST', '/auth/login', null, { email: 'maria.santos@example.com', password: pw });
+    check(`sign-in with password ${JSON.stringify(pw)} -> 401 like a wrong password`, r.status === 401, `${r.status} ${JSON.stringify(r.data)}`);
+  }
+  const [[emp1]] = await conn.query("SELECT e.id, e.company_name FROM employers e JOIN users u ON u.id = e.user_id WHERE u.email = 'hr@techcorp.ph'");
+  const odd = [
+    ['PUT', `/admin/employers/${emp1.id}`, adminT, { company_name: null }, 'Company name cannot be blank'],
+    ['PUT', `/admin/employers/${emp1.id}`, adminT, { company_name: true }, 'Company name must be text'],
+    ['POST', '/employer/profile', empT, { company_name: 12345 }, 'Company name must be text'],
+    ['POST', '/admin/employers', adminT, { email: 'odd.kind@example.com', password: 'Test@123', company_name: ['x'] }, 'Company name must be text'],
+    ['POST', '/employer/jobs', empT, { job_title: true, job_description: 'd', location: 'Cagayan de Oro City', job_type: 'Full-time', vacancies: 1 }, 'Job title must be text'],
+    ['POST', '/employer/jobs', empT, { job_title: 'T', job_description: 'd', location: 'Cagayan de Oro City', job_type: 'Full-time', vacancies: [5] }, 'Vacancies and salary must be numbers'],
+  ];
+  for (const [m, p, t, body, msg] of odd) {
+    const r = await call(m, p, t, body);
+    check(`${m} ${p} ${JSON.stringify(body).slice(0, 60)} -> 400 "${msg}"`, r.status === 400 && r.data?.error === msg, `${r.status} ${JSON.stringify(r.data)}`);
+  }
+  const [[emp1After]] = await conn.query('SELECT company_name FROM employers WHERE id = ?', [emp1.id]);
+  check('company name unchanged after the refused values', emp1After.company_name === emp1.company_name, emp1After.company_name);
+}
+
 // Answers longer than the database column (or numbers larger than it holds): a 400 naming the field,
 // not a generic "Failed to ..." 500, and nothing saved
 const L = (n) => 'Z'.repeat(n);

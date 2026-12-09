@@ -8,7 +8,7 @@ const { isValidEmail, INVALID_EMAIL_MESSAGE } = require('../services/email');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { validateReferralReadiness, refreshProfileCompleted, parseFullData } = require('../services/nsrpProfileValidation');
 const { attachNsrp, savePesoAssessment } = require('../services/nsrpStore');
-const { inputTooLongMessage } = require('../services/inputTooLong');
+const { inputTooLongMessage, nonTextField } = require('../services/inputTooLong');
 const {
   notify, closeJobRecords, closeActiveApplications, buildSkillComparison,
 } = require('../services/referral');
@@ -64,6 +64,8 @@ router.post('/employers', async (req, res) => {
   if (!email || !password || !company_name) {
     return res.status(400).json({ error: 'email, password and company_name are required' });
   }
+  const notText = nonTextField(req.body, ['email', 'company_name', 'company_address', 'contact_person', 'contact_number', 'business_type', 'company_size']);
+  if (notText) return res.status(400).json({ error: `${notText} must be text` });
   const cleanEmail = String(email).trim().toLowerCase();
   if (!cleanEmail) {
     return res.status(400).json({ error: 'email, password and company_name are required' });
@@ -212,7 +214,9 @@ router.put('/employers/:id/reject', async (req, res) => {
 router.put('/employers/:id', async (req, res) => {
   const fields = ['company_name', 'company_address', 'contact_person', 'contact_number', 'business_type', 'company_size'];
   const updates = Object.fromEntries(fields.filter((f) => req.body[f] !== undefined).map((f) => [f, req.body[f]]));
-  if (updates.company_name !== undefined && !String(updates.company_name).trim()) {
+  const notText = nonTextField(req.body, fields);
+  if (notText) return res.status(400).json({ error: `${notText} must be text` });
+  if (updates.company_name !== undefined && !String(updates.company_name ?? '').trim()) {
     return res.status(400).json({ error: 'Company name cannot be blank' });
   }
   if (updates.company_size && !['small', 'medium', 'large'].includes(updates.company_size)) {
@@ -323,7 +327,7 @@ router.put('/employers/:id/reactivate', async (req, res) => {
 // Kept separate from the profile endpoint because the images are large.
 // Newest first, 4 at a time; ?offset=4 loads the next older ones, so every upload can be seen.
 router.get('/job-seekers/:id/nsrp-forms', async (req, res) => {
-  const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
+  const offset = Math.min(1000000, Math.max(0, parseInt(req.query.offset, 10) || 0));
   try {
     const [forms] = await db.query(
       `SELECT id, image_base64, ocr_confirmed, uploaded_at

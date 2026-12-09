@@ -30,4 +30,11 @@ function inputTooLongMessage(err) {
   return null;
 }
 
-module.exports = { inputTooLongMessage };
+/** Label of the first given field whose value is neither text nor empty (null / left out), or null if all are fine.
+ *  The app always sends text; a number, true, a list or an object would otherwise be saved as odd text. */
+function nonTextField(body, fields) {
+  const bad = fields.find((f) => body?.[f] !== undefined && body[f] !== null && typeof body[f] !== 'string');
+  return bad ? fieldLabel(bad) : null;
+}
+
+module.exports = { inputTooLongMessage, nonTextField };
