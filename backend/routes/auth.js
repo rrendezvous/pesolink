@@ -84,6 +84,8 @@ router.post('/register', async (req, res) => {
     });
   } catch (err) {
     if (conn) await conn.rollback();
+    // Same email sent twice at the same moment: the second one loses the race at the database
+    if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Email already registered' });
     const tooLong = inputTooLongMessage(err);
     if (tooLong) return res.status(400).json({ error: tooLong, code: 'TOO_LONG' });
     console.error('[Register Error]', err);

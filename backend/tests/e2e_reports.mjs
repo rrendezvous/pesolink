@@ -447,6 +447,57 @@ const [[longUsers]] = await conn.query("SELECT COUNT(*) AS n FROM users WHERE em
 check('too long / too large: nothing saved (company, job posts, accounts unchanged)',
   JSON.stringify(coAfter) === JSON.stringify(coBefore) && jobsAfter.n === jobsBefore.n && longUsers.n === 0);
 
+// The same request sent several times at the same moment (double tap / double click): one change, one alert
+{
+  const tag = Date.now().toString(36).toUpperCase();
+  const many = (n, fn) => Promise.all(Array.from({ length: n }, fn));
+  const codes = (rs) => rs.map((r) => r.status).sort().join(' ');
+  const alerts = async (email, title, like = '%') => (await conn.query(
+    'SELECT COUNT(*) AS n FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.email = ? AND n.title = ? AND n.message LIKE ?', [email, title, like]))[0][0].n;
+
+  const seekerEmail = `race.${tag}@example.com`.toLowerCase();
+  const reg = await many(6, () => call('POST', '/auth/register', null, { email: seekerEmail, password: 'Test@123', first_name: 'Race', last_name: 'Check', role: 'job_seeker' }));
+  check('same sign-up x6 at once -> one 201, the rest 409 "Email already registered"', codes(reg) === '201 409 409 409 409 409' && reg.filter((r) => r.status === 409).every((r) => r.data?.error === 'Email already registered'), codes(reg));
+  const empEmail = `race.emp.${tag}@example.com`.toLowerCase();
+  const ce = await many(5, () => call('POST', '/admin/employers', adminT, { email: empEmail, password: 'Test@123', company_name: `Race Co ${tag}` }));
+  check('same Create Employer x5 at once -> one 201, the rest 409', codes(ce) === '201 409 409 409 409', codes(ce));
+  const [[{ n: raceUsers }]] = await conn.query('SELECT COUNT(*) AS n FROM users WHERE email IN (?, ?)', [seekerEmail, empEmail]);
+  check('...and exactly one account each', raceUsers === 2, String(raceUsers));
+
+  const raceT = await login(empEmail, 'Test@123');
+  const post = async (title) => (await call('POST', '/employer/jobs', raceT, { job_title: title, job_description: 'Race check', location: 'Cagayan de Oro City', job_type: 'full-time', vacancies: 1 })).data?.job_id;
+  const jobA = await post(`Race Hire ${tag}`);
+  const jobB = await post(`Race Close ${tag}`);
+  const appA = await call('POST', '/applications', mariaT, { job_post_id: jobA, cover_letter: 'x' });
+  const appB = await call('POST', '/applications', mariaT, { job_post_id: jobB, cover_letter: 'x' });
+  const appAId = appA.data?.application_id;
+  check('race setup: Maria applied to both new posts', !!appAId && !!appB.data?.application_id, `${appA.status} ${JSON.stringify(appA.data)} / ${appB.status}`);
+  await many(5, () => call('PUT', `/employer/applications/${appAId}/status`, raceT, { status: 'hired' }));
+  check('Hired x5 at once -> one "You are Hired" alert', await alerts('maria.santos@example.com', 'Congratulations! You are Hired', `%Race Hire ${tag}%`) === 1);
+  const [[{ n: hireRows }]] = await conn.query("SELECT COUNT(*) AS n FROM application_status_history WHERE application_id = ? AND new_status = 'hired'", [appAId]);
+  check('...and one history entry', hireRows === 1, String(hireRows));
+  const cl = await many(5, () => call('PUT', `/employer/jobs/${jobB}/close`, raceT));
+  check('close x5 at once -> one 200, the rest 400 "already closed"', codes(cl) === '200 400 400 400 400', codes(cl));
+  check('...and one "Application Closed" alert', await alerts('maria.santos@example.com', 'Application Closed', `%Race Close ${tag}%`) === 1);
+
+  const [[raceEmp]] = await conn.query('SELECT e.id FROM employers e JOIN users u ON u.id = e.user_id WHERE u.email = ?', [empEmail]);
+  await many(5, () => call('PUT', `/admin/employers/${raceEmp.id}/deactivate`, adminT));
+  await many(5, () => call('PUT', `/admin/employers/${raceEmp.id}/reactivate`, adminT));
+  check('deactivate x5 + reactivate x5 at once -> one alert each',
+    await alerts(empEmail, 'Account Deactivated') === 1 && await alerts(empEmail, 'Account Reactivated') === 1);
+  const again = await call('PUT', `/admin/employers/${raceEmp.id}/reactivate`, adminT);
+  check('reactivate an active employer again -> "already active", no new alert',
+    again.status === 200 && /already active/.test(again.data?.message) && await alerts(empEmail, 'Account Reactivated') === 1);
+  const ap = await call('PUT', `/admin/employers/${raceEmp.id}/approve`, adminT);
+  check('approve an approved employer -> "already approved", no alert',
+    ap.status === 200 && /already approved/.test(ap.data?.message) && await alerts(empEmail, 'Account Approved') === 0);
+  const rj = await call('PUT', `/admin/employers/${raceEmp.id}/reject`, adminT);
+  const [[afterRj]] = await conn.query('SELECT e.approval_status, u.account_status FROM employers e JOIN users u ON u.id = e.user_id WHERE e.id = ?', [raceEmp.id]);
+  check('reject an approved employer -> 400 (use Deactivate), still approved and active',
+    rj.status === 400 && /Deactivate/.test(rj.data?.error) && afterRj.approval_status === 'approved' && afterRj.account_status === 'active',
+    `${rj.status} ${JSON.stringify(rj.data)} ${JSON.stringify(afterRj)}`);
+}
+
 await conn.end();
 console.log(`\nReports: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

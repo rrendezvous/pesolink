@@ -119,10 +119,15 @@ router.post('/profile/submit-nsrp', async (req, res) => {
       });
     }
 
-    await db.query(
-      "UPDATE job_seekers SET nsrp_status = 'submitted', nsrp_submitted_at = NOW(), nsrp_certified_at = NOW(), nsrp_review_notes = NULL WHERE id = ?",
+    // Only from Not Submitted / Needs Revision, checked in the same statement: a second submit sent at the same
+    // moment changes nothing and gets the "already submitted" answer (no second alert to PESO)
+    const [upd] = await db.query(
+      "UPDATE job_seekers SET nsrp_status = 'submitted', nsrp_submitted_at = NOW(), nsrp_certified_at = NOW(), nsrp_review_notes = NULL WHERE id = ? AND nsrp_status IN ('not_submitted', 'needs_revision')",
       [jsId]
     );
+    if (upd.affectedRows === 0) {
+      return res.status(409).json({ error: `Your NSRP profile is already ${NSRP_STATUS_LABELS.submitted}`, nsrp_status: 'submitted' });
+    }
     await notifyAdminsOfSubmission(
       db,
       seeker,

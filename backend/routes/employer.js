@@ -406,7 +406,12 @@ router.put('/jobs/:id/close', async (req, res) => {
       return res.status(400).json({ error: 'This job post is already closed' });
     }
 
-    await conn.query("UPDATE job_posts SET status = 'closed' WHERE id = ?", [req.params.id]);
+    // Closed in the same statement that checks it: a second close arriving at the same moment changes nothing
+    const [upd] = await conn.query("UPDATE job_posts SET status = 'closed' WHERE id = ? AND status <> 'closed'", [req.params.id]);
+    if (upd.affectedRows === 0) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'This job post is already closed' });
+    }
     const closed = await closeJobRecords(conn, jobs[0].id, req.user.id, jobs[0].job_title, 'the employer');
 
     await conn.commit();
@@ -499,6 +504,9 @@ router.put('/applications/:id/status', async (req, res) => {
       return res.status(404).json({ error: 'Profile not found' });
     }
 
+    // Lock the application first: the same change sent twice at once (double tap) then waits and is seen
+    // as "unchanged", so the job seeker gets one alert and one history entry, not two
+    await conn.query('SELECT id FROM job_applications WHERE id = ? FOR UPDATE', [req.params.id]);
     const [apps] = await conn.query(
       `SELECT ja.*, jp.job_title, jp.employer_id, js.user_id AS seeker_user_id
        FROM job_applications ja
