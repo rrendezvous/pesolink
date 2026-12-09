@@ -26,7 +26,11 @@ function words(value) {
 // Short forms and cities abroad. Each was checked against the Philippine list (no Philippine place uses it).
 const OVERSEAS_WORDS = [
   'OVERSEAS', 'ABROAD',
-  'UAE', 'KSA', 'USA', 'UK', 'HONGKONG', 'HKSAR', 'ROK', 'MACAO', 'ENGLAND', 'SCOTLAND', 'NORTHERN IRELAND',
+  // Regions abroad as job posts often write them ("Asia", "International" and "Gulf" left out: "Mall of Asia",
+  // "... International Airport" and "Davao Gulf" are in the Philippines)
+  'MIDDLE EAST', 'GCC', 'EUROPE', 'SCANDINAVIA', 'AFRICA', 'OCEANIA', 'CARIBBEAN', 'LATIN AMERICA',
+  'UAE', 'KSA', 'USA', 'UK', 'HONGKONG', 'HKSAR', 'ROK', 'KOREA', 'MACAO', 'ENGLAND', 'SCOTLAND', 'WALES',
+  'NORTHERN IRELAND', 'HOLLAND', 'EMIRATES',
   'DUBAI', 'ABU DHABI', 'SHARJAH', 'AJMAN', 'AL AIN', 'FUJAIRAH', 'RAS AL KHAIMAH',
   'RIYADH', 'JEDDAH', 'JIDDAH', 'DAMMAM', 'KHOBAR', 'JUBAIL', 'MAKKAH', 'MECCA', 'MADINAH', 'YANBU',
   'DOHA', 'MANAMA', 'MUSCAT', 'KUWAIT CITY', 'BEIRUT', 'TEL AVIV', 'JERUSALEM',

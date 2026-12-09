@@ -368,7 +368,10 @@ check('PESO\'s own local work locations -> local', pesoLocal.every((l) => workLo
 const kinds = { 'El Salvador': 'local', 'Mexico, Pampanga': 'local', 'Jordan, Guimaras': 'local', 'Valencia City, Bukidnon': 'local', 'Makati, Philippines': 'local',
   '': 'local', '   ': 'local', 'Brgy.Carmen, CDO': 'local', 'San Jose, California, United States': 'overseas', 'U.S.A.': 'overseas', 'u.k.': 'overseas',
   'Dubai, United Arab Emirates': 'overseas', 'Riyadh': 'overseas', "Côte d'Ivoire": 'overseas', 'Hong Kong': 'overseas', 'Valencia, Spain': 'overseas',
-  'Abroad': 'overseas', 'Taipei, Taiwan': 'overseas', 'Kuwait': 'overseas' };
+  'Abroad': 'overseas', 'Taipei, Taiwan': 'overseas', 'Kuwait': 'overseas',
+  // regions abroad as job posts write them; "Mall of Asia" and "Davao Gulf" stay local
+  'Korea': 'overseas', 'Middle East': 'overseas', 'Europe': 'overseas', 'Cardiff, Wales': 'overseas', 'GCC countries': 'overseas',
+  'SM Mall of Asia, Pasay City': 'local', 'Mall of Asia': 'local', 'Davao Gulf': 'local', 'Laguindingan International Airport': 'local' };
 const wrongKinds = Object.entries(kinds).filter(([l, k]) => workLocationKind(l) !== k);
 check('local / overseas edge cases (El Salvador, Mexico Pampanga, San Jose California, U.S.A., blank ...)', !wrongKinds.length, JSON.stringify(wrongKinds));
 const allPh = [...places.provinces, ...places.cities, ...places.municipalities, ...places.barangays].map(words);
@@ -377,6 +380,38 @@ check('no overseas short form or city is also a Philippine place name (incl. bar
 const fs = require('fs');
 const appCountries = fs.readFileSync(path.join(backendDir, '..', 'frontend', 'src', 'constants', 'countries.ts'), 'utf8').split('COUNTRIES')[1].match(/'[^']+'|"[^"]+"/g).map((x) => x.slice(1, -1));
 check('backend country list = the app\'s NSRP country list', JSON.stringify(require(path.join(backendDir, 'services', 'countryNames.json')).countries) === JSON.stringify(appCountries));
+
+// A body that is not a JSON object is the sender's problem: 400, not "Internal server error"
+for (const raw of ['"x"', '{bad json']) {
+  const r = await fetch(`${BASE}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: raw });
+  const j = await r.json().catch(() => ({}));
+  check(`unreadable request body ${raw} -> 400 BAD_REQUEST_BODY`, r.status === 400 && j.code === 'BAD_REQUEST_BODY', `${r.status} ${JSON.stringify(j)}`);
+}
+
+// Answers longer than the database column (or numbers larger than it holds): a 400 naming the field,
+// not a generic "Failed to ..." 500, and nothing saved
+const L = (n) => 'Z'.repeat(n);
+const [[coBefore]] = await conn.query("SELECT company_name, contact_person FROM employers e JOIN users u ON u.id = e.user_id WHERE u.email = 'hr@techcorp.ph'");
+const [[jobsBefore]] = await conn.query('SELECT COUNT(*) AS n FROM job_posts');
+const limitCases = [
+  ['job post location 300', 'POST', '/employer/jobs', empT, { job_title: 'Limit', job_description: 'd', job_type: 'full-time', vacancies: 1, location: L(300) }, 'Location must be 255'],
+  ['job post application email 300', 'POST', '/employer/jobs', empT, { job_title: 'Limit', job_description: 'd', job_type: 'full-time', vacancies: 1, application_email: `${L(290)}@x.com` }, 'Application email must be 255'],
+  ['job post vacancies 3,000,000,000', 'POST', '/employer/jobs', empT, { job_title: 'Limit', job_description: 'd', job_type: 'full-time', vacancies: 3000000000 }, 'vacancies is too large'],
+  ['job post salary 1,000,000,000,000', 'POST', '/employer/jobs', empT, { job_title: 'Limit', job_description: 'd', job_type: 'full-time', vacancies: 1, salary_min: 1e12, salary_max: 2e12 }, 'Salary must be'],
+  ['employer profile company name 300', 'POST', '/employer/profile', empT, { company_name: L(300) }, 'Company name is too long'],
+  ['employer profile contact person 300', 'POST', '/employer/profile', empT, { company_name: coBefore.company_name, contact_person: L(300) }, 'Contact person is too long'],
+  ['admin Create Employer company name 300', 'POST', '/admin/employers', adminT, { company_name: L(300), email: 'too.long.co@example.com', password: 'Test@123', contact_person: 'A', contact_number: '09171234567' }, 'Company name is too long'],
+  ['register email 300', 'POST', '/auth/register', null, { role: 'job_seeker', email: `${L(290)}@x.com`, password: 'Test@123', profile: { first_name: 'A', last_name: 'B' } }, 'Email address is too long'],
+];
+for (const [name, method, p, token, body, expect] of limitCases) {
+  const r = await call(method, p, token, body);
+  check(`too long / too large: ${name} -> 400 with the field named`, r.status === 400 && String(r.data?.error).includes(expect), `${r.status} ${JSON.stringify(r.data)}`);
+}
+const [[coAfter]] = await conn.query("SELECT company_name, contact_person FROM employers e JOIN users u ON u.id = e.user_id WHERE u.email = 'hr@techcorp.ph'");
+const [[jobsAfter]] = await conn.query('SELECT COUNT(*) AS n FROM job_posts');
+const [[longUsers]] = await conn.query("SELECT COUNT(*) AS n FROM users WHERE email = 'too.long.co@example.com' OR email LIKE 'ZZZZZZZZZZ%'");
+check('too long / too large: nothing saved (company, job posts, accounts unchanged)',
+  JSON.stringify(coAfter) === JSON.stringify(coBefore) && jobsAfter.n === jobsBefore.n && longUsers.n === 0);
 
 await conn.end();
 console.log(`\nReports: ${pass} passed, ${fail} failed`);

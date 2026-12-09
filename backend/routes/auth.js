@@ -8,6 +8,7 @@ const db = require('../db');
 const { attachNsrp } = require('../services/nsrpStore');
 const { isValidEmail, INVALID_EMAIL_MESSAGE } = require('../services/email');
 const { authenticate } = require('../middleware/auth');
+const { inputTooLongMessage } = require('../services/inputTooLong');
 
 const router = express.Router();
 
@@ -83,6 +84,8 @@ router.post('/register', async (req, res) => {
     });
   } catch (err) {
     if (conn) await conn.rollback();
+    const tooLong = inputTooLongMessage(err);
+    if (tooLong) return res.status(400).json({ error: tooLong, code: 'TOO_LONG' });
     console.error('[Register Error]', err);
     res.status(500).json({ error: 'Registration failed' });
   } finally {

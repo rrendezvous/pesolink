@@ -13,6 +13,7 @@ const { refreshProfileCompleted } = require('../services/nsrpProfileValidation')
 const { lockJobSeeker, fingerprintsBeforeEdit } = require('../services/nsrpReview');
 const { normalizeNsrpProfile, toBlockLetters, dateOfBirthError } = require('../services/nsrpForm');
 const { attachNsrp, saveNsrpFull } = require('../services/nsrpStore');
+const { inputTooLongMessage } = require('../services/inputTooLong');
 
 const router = express.Router();
 router.use(authenticate, requireRole('job_seeker'));
@@ -344,6 +345,8 @@ router.post('/confirm', async (req, res) => {
     });
   } catch (err) {
     await safeRollback(conn);
+    const tooLong = inputTooLongMessage(err);
+    if (tooLong) return res.status(400).json({ error: tooLong, code: 'TOO_LONG' });
     console.error('[NSRP Confirm]', err);
     res.status(500).json({ error: 'Failed to save confirmed data' });
   } finally {

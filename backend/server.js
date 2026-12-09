@@ -66,6 +66,10 @@ app.use((err, req, res, next) => {
     console.error('[Server Error] request too large', err.length);
     return res.status(413).json({ error: 'This file is too large to send. Take the photo again or pick a smaller copy of the image.' });
   }
+  // A body that is not JSON (or JSON that is not an object) is also the sender's problem, not a server error.
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'The request could not be read. Please try again.', code: 'BAD_REQUEST_BODY' });
+  }
   console.error('[Server Error]', err);
   res.status(500).json({ error: 'Internal server error' });
 });

@@ -33,8 +33,10 @@ its own reports).
    `services/nsrpPlaceNames.json`) -> **local**. So "El Salvador City", "Mexico, Pampanga" and "Jordan, Guimaras" stay
    local, and so does plain "El Salvador" (Salvador is a municipality in Lanao del Norte).
 2. Otherwise, it names a **foreign country** (the NSRP overseas country list, copied in `services/countryNames.json`),
-   a **short form** (UAE, KSA, USA, UK, Hong Kong ...) or a **city abroad** where Filipinos often work (Dubai, Riyadh,
-   Doha, London, Taipei ...), or the words "overseas" / "abroad" -> **overseas**.
+   a **short form** (UAE, KSA, USA, UK, Hong Kong, Korea ...), a **region abroad** (Middle East, GCC, Europe, Africa
+   ...) or a **city abroad** where Filipinos often work (Dubai, Riyadh, Doha, London, Taipei ...), or the words
+   "overseas" / "abroad" -> **overseas**. "Asia", "International" and "Gulf" are not in the list ("SM Mall of Asia",
+   "... International Airport" and "Davao Gulf" are in the Philippines).
 3. Otherwise -> **local** (for example "Northern Mindanao", "SM Uptown", "CdO", or a blank location).
 
 Words are matched whole, ignoring capitals, accents and punctuation ("U.S.A." = "USA"). Barangay names are not used

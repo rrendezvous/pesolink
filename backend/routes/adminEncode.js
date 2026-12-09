@@ -21,6 +21,7 @@ const { NSRP_STATUS_LABELS, lockJobSeeker, notifyAdminsOfSubmission } = require(
 const { dateOfBirthError } = require('../services/nsrpForm');
 const { readProfileBody, saveProfileFields, replaceSkills, savedSkills } = require('../services/nsrpSave');
 const { attachNsrp, saveNsrpFull } = require('../services/nsrpStore');
+const { inputTooLongMessage } = require('../services/inputTooLong');
 
 const router = express.Router();
 router.use(authenticate, requireRole('admin'));
@@ -103,6 +104,8 @@ router.post('/enrol', async (req, res) => {
   } catch (err) {
     if (conn) await conn.rollback();
     if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Email already registered', code: 'EMAIL_TAKEN' });
+    const tooLong = inputTooLongMessage(err);
+    if (tooLong) return res.status(400).json({ error: tooLong, code: 'TOO_LONG' });
     console.error('[Admin Enroll Job Seeker]', err);
     res.status(500).json({ error: 'Failed to create the job seeker account' });
   } finally {
@@ -187,6 +190,8 @@ router.post('/:jobSeekerId/profile', async (req, res) => {
     res.json({ message: 'Profile updated', profile: updated[0], referral_requirements: requirements });
   } catch (err) {
     if (conn) await conn.rollback();
+    const tooLong = inputTooLongMessage(err);
+    if (tooLong) return res.status(400).json({ error: tooLong, code: 'TOO_LONG' });
     console.error('[Admin Encode profile]', err);
     res.status(500).json({ error: 'Failed to save the profile' });
   } finally {
