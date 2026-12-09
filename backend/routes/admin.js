@@ -8,6 +8,7 @@ const { isValidEmail, INVALID_EMAIL_MESSAGE } = require('../services/email');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { validateReferralReadiness, refreshProfileCompleted, parseFullData } = require('../services/nsrpProfileValidation');
 const { attachNsrp, savePesoAssessment } = require('../services/nsrpStore');
+const { inputTooLongMessage } = require('../services/inputTooLong');
 const {
   notify, closeJobRecords, closeActiveApplications, buildSkillComparison,
 } = require('../services/referral');
@@ -121,6 +122,8 @@ router.post('/employers', async (req, res) => {
     });
   } catch (err) {
     await conn.rollback();
+    const tooLong = inputTooLongMessage(err);
+    if (tooLong) return res.status(400).json({ error: tooLong, code: 'TOO_LONG' });
     console.error('[Admin Create Employer]', err);
     res.status(500).json({ error: 'Failed to create employer account' });
   } finally {
@@ -242,6 +245,8 @@ router.put('/employers/:id', async (req, res) => {
     );
     res.json({ message: 'Employer details updated', employer: updated[0] });
   } catch (err) {
+    const tooLong = inputTooLongMessage(err);
+    if (tooLong) return res.status(400).json({ error: tooLong, code: 'TOO_LONG' });
     console.error('[Admin Update Employer]', err);
     res.status(500).json({ error: 'Failed to update employer' });
   }

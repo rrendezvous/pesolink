@@ -9,6 +9,7 @@ const { validateReferralReadiness, refreshProfileCompleted } = require('../servi
 const { NSRP_STATUS_LABELS, notifyAdminsOfSubmission, lockJobSeeker } = require('../services/nsrpReview');
 // Profile and skills saving is shared with PESO Admin's encoding of a walk-in job seeker's form.
 const { readProfileBody, saveProfileFields, replaceSkills, savedSkills } = require('../services/nsrpSave');
+const { inputTooLongMessage } = require('../services/inputTooLong');
 
 const router = express.Router();
 
@@ -78,6 +79,8 @@ router.post('/profile', async (req, res) => {
     });
   } catch (err) {
     await conn.rollback();
+    const tooLong = inputTooLongMessage(err);
+    if (tooLong) return res.status(400).json({ error: tooLong, code: 'TOO_LONG' });
     console.error('[Profile POST]', err);
     res.status(500).json({ error: 'Failed to update profile' });
   } finally {

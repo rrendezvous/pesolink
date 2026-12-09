@@ -8,6 +8,7 @@ const db = require('../db');
 const { loadNsrpFullMany } = require('../services/nsrpStore');
 const { isValidEmail, INVALID_EMAIL_MESSAGE } = require('../services/email');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { inputTooLongMessage } = require('../services/inputTooLong');
 const {
   recordHistory, notify, closeJobRecords, buildSkillComparison, ACTIVE_APPLICATION_STATUSES,
 } = require('../services/referral');
@@ -44,10 +45,17 @@ function jobInputError(body, saved = null) {
   if (titleBlank || descBlank) return 'Job title and description are required';
   // The column holds 255 characters; a longer title would otherwise fail with a generic database error.
   if (job_title !== undefined && String(job_title).trim().length > 255) return 'Job title must be 255 characters or fewer';
+  // Same for the other short text columns (location, application email)
+  if (body.location != null && String(body.location).trim().length > 255) return 'Location must be 255 characters or fewer';
+  if (body.application_email != null && String(body.application_email).trim().length > 255) {
+    return 'Application email must be 255 characters or fewer';
+  }
   if (!isBlank(job_type) && !JOB_TYPES.includes(job_type)) return `Job type must be one of: ${JOB_TYPES.join(', ')}`;
   if (!isBlank(vacancies) && !(Number.isInteger(Number(vacancies)) && Number(vacancies) >= 1)) {
     return 'Vacancies must be a whole number of at least 1';
   }
+  // Largest numbers the columns hold (vacancies INT, salary DECIMAL(10,2))
+  if (!isBlank(vacancies) && Number(vacancies) > 2147483647) return 'The number of vacancies is too large';
   // Same rule as saving: omitted keeps the saved amount, blank clears it.
   const amount = (value, savedValue) => {
     if (value === undefined) return saved && savedValue != null ? Number(savedValue) : null;
@@ -56,6 +64,7 @@ function jobInputError(body, saved = null) {
   const min = amount(salary_min, saved?.salary_min);
   const max = amount(salary_max, saved?.salary_max);
   if ([min, max].some((v) => v !== null && !(Number.isFinite(v) && v >= 0))) return 'Salary must be an amount of 0 or more';
+  if ([min, max].some((v) => v !== null && v > 99999999.99)) return 'Salary must be ₱99,999,999.99 or less';
   if (min !== null && max !== null && min > max) return 'Salary Min cannot be higher than Salary Max';
   return null;
 }
@@ -121,6 +130,8 @@ router.post('/profile', async (req, res) => {
     const [updated] = await db.query('SELECT * FROM employers WHERE id = ?', [emp.id]);
     res.json({ message: 'Profile updated', profile: updated[0] });
   } catch (err) {
+    const tooLong = inputTooLongMessage(err);
+    if (tooLong) return res.status(400).json({ error: tooLong, code: 'TOO_LONG' });
     console.error('[Emp Profile POST]', err);
     res.status(500).json({ error: 'Failed to update profile' });
   }
@@ -217,6 +228,8 @@ router.post('/jobs', async (req, res) => {
     res.status(201).json({ message: 'Job posted', job_id: jobId });
   } catch (err) {
     await conn.rollback();
+    const tooLong = inputTooLongMessage(err);
+    if (tooLong) return res.status(400).json({ error: tooLong, code: 'TOO_LONG' });
     console.error('[Emp Job POST]', err);
     res.status(500).json({ error: 'Failed to create job' });
   } finally {
@@ -355,6 +368,8 @@ router.put('/jobs/:id', async (req, res) => {
     res.json({ message: 'Job updated' });
   } catch (err) {
     await conn.rollback();
+    const tooLong = inputTooLongMessage(err);
+    if (tooLong) return res.status(400).json({ error: tooLong, code: 'TOO_LONG' });
     console.error('[Emp Job PUT]', err);
     res.status(500).json({ error: 'Failed to update job' });
   } finally {
