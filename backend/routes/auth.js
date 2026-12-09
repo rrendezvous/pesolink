@@ -103,6 +103,10 @@ router.post('/login', async (req, res) => {
   if (!email || !password) {
     return res.status(400).json({ error: 'Email and password are required' });
   }
+  // A password that is not text (a number, a list ...) can never match: same answer as a wrong password
+  if (typeof password !== 'string') {
+    return res.status(401).json({ error: 'Invalid email or password' });
+  }
   if (role !== undefined && role !== null && role !== '' && !allowedRoles.includes(role)) {
     return res.status(400).json({ error: 'Invalid account role' });
   }

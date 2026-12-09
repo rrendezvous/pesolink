@@ -8,7 +8,7 @@ const db = require('../db');
 const { loadNsrpFullMany } = require('../services/nsrpStore');
 const { isValidEmail, INVALID_EMAIL_MESSAGE } = require('../services/email');
 const { authenticate, requireRole } = require('../middleware/auth');
-const { inputTooLongMessage } = require('../services/inputTooLong');
+const { inputTooLongMessage, nonTextField } = require('../services/inputTooLong');
 const {
   recordHistory, notify, closeJobRecords, buildSkillComparison, ACTIVE_APPLICATION_STATUSES,
 } = require('../services/referral');
@@ -40,6 +40,12 @@ const isBlank = (v) => !String(v ?? '').trim();
 // On edit, `saved` is the stored job post: omitted fields keep their saved values.
 function jobInputError(body, saved = null) {
   const { job_title, job_description, job_type, vacancies, salary_min, salary_max } = body;
+  // The app sends text and numbers; true, a list or an object would otherwise be saved as odd values
+  const notText = nonTextField(body, ['job_title', 'job_description', 'job_type', 'location', 'requirements', 'application_email', 'closing_date']);
+  if (notText) return `${notText} must be text`;
+  if ([vacancies, salary_min, salary_max].some((v) => v != null && typeof v !== 'number' && typeof v !== 'string')) {
+    return 'Vacancies and salary must be numbers';
+  }
   const titleBlank = saved ? job_title !== undefined && isBlank(job_title) : isBlank(job_title);
   const descBlank = saved ? job_description !== undefined && isBlank(job_description) : isBlank(job_description);
   if (titleBlank || descBlank) return 'Job title and description are required';
@@ -102,6 +108,8 @@ router.get('/profile', async (req, res) => {
 // POST /api/employer/profile
 router.post('/profile', async (req, res) => {
   const { company_name, company_address, contact_person, contact_number, business_type, company_size } = req.body;
+  const notText = nonTextField(req.body, ['company_name', 'company_address', 'contact_person', 'contact_number', 'business_type', 'company_size']);
+  if (notText) return res.status(400).json({ error: `${notText} must be text` });
   if (company_name !== undefined && !String(company_name ?? '').trim()) {
     return res.status(400).json({ error: 'Company name is required' });
   }
