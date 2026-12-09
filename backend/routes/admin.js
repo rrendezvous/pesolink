@@ -124,6 +124,8 @@ router.post('/employers', async (req, res) => {
     });
   } catch (err) {
     await conn.rollback();
+    // Same email sent twice at the same moment: the second one loses the race at the database
+    if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Email already registered' });
     const tooLong = inputTooLongMessage(err);
     if (tooLong) return res.status(400).json({ error: tooLong, code: 'TOO_LONG' });
     console.error('[Admin Create Employer]', err);
@@ -145,11 +147,16 @@ router.put('/employers/:id/approve', async (req, res) => {
     }
     const emp = employers[0];
 
-    await conn.query(
+    // Only if not approved yet (checked in the same statement): a repeat or double tap sends no second alert
+    const [upd] = await conn.query(
       `UPDATE employers SET approval_status='approved', approved_by=?, approved_at=NOW()
-       WHERE id=?`,
+       WHERE id=? AND approval_status <> 'approved'`,
       [req.user.id, req.params.id]
     );
+    if (upd.affectedRows === 0) {
+      await conn.rollback();
+      return res.json({ message: 'Employer is already approved' });
+    }
     await conn.query("UPDATE users SET account_status='active' WHERE id=?", [emp.user_id]);
 
     await conn.query(
@@ -182,11 +189,19 @@ router.put('/employers/:id/reject', async (req, res) => {
     }
     const emp = employers[0];
 
-    await conn.query(
+    // Only a pending request can be rejected (checked in the same statement). An approved employer is stopped with
+    // Deactivate instead, which also closes its job posts and tells the applicants; a repeat changes nothing.
+    const [upd] = await conn.query(
       `UPDATE employers SET approval_status='rejected', approved_by=?, approved_at=NOW()
-       WHERE id=?`,
+       WHERE id=? AND approval_status = 'pending'`,
       [req.user.id, req.params.id]
     );
+    if (upd.affectedRows === 0) {
+      await conn.rollback();
+      return res.status(400).json({ error: emp.approval_status === 'approved'
+        ? 'This employer is already approved. Use Deactivate to stop the account.'
+        : 'This employer is already rejected' });
+    }
     await conn.query("UPDATE users SET account_status='suspended' WHERE id=?", [emp.user_id]);
 
     await conn.query(
@@ -270,7 +285,13 @@ router.put('/employers/:id/deactivate', async (req, res) => {
     }
     const emp = rows[0];
 
-    await conn.query("UPDATE users SET account_status = 'suspended' WHERE id = ?", [emp.user_id]);
+    // Only if not already in that state, checked in the same statement: a repeat (or a double tap arriving at the
+    // same moment) changes nothing and sends no second alerts
+    const [upd] = await conn.query("UPDATE users SET account_status = 'suspended' WHERE id = ? AND account_status <> 'suspended'", [emp.user_id]);
+    if (upd.affectedRows === 0) {
+      await conn.rollback();
+      return res.json({ message: 'Employer account is already deactivated', closed_job_posts: 0 });
+    }
     const [jobs] = await conn.query("SELECT id, job_title FROM job_posts WHERE employer_id = ? AND status = 'active'", [emp.id]);
     for (const job of jobs) {
       await conn.query("UPDATE job_posts SET status = 'closed' WHERE id = ?", [job.id]);
@@ -306,7 +327,10 @@ router.put('/employers/:id/reactivate', async (req, res) => {
     if (emp.approval_status !== 'approved') {
       return res.status(400).json({ error: 'Approve this employer instead; only approved accounts can be reactivated' });
     }
-    await db.query("UPDATE users SET account_status = 'active' WHERE id = ?", [emp.user_id]);
+    // Only if not already in that state, checked in the same statement: a repeat (or a double tap arriving at the
+    // same moment) changes nothing and sends no second alerts
+    const [upd] = await db.query("UPDATE users SET account_status = 'active' WHERE id = ? AND account_status <> 'active'", [emp.user_id]);
+    if (upd.affectedRows === 0) return res.json({ message: 'Employer account is already active' });
     await notify(
       db,
       emp.user_id,
@@ -547,7 +571,13 @@ router.put('/job-seekers/:id/deactivate', async (req, res) => {
     }
     const seeker = rows[0];
 
-    await conn.query("UPDATE users SET account_status='suspended' WHERE id=?", [seeker.user_id]);
+    // Only if not already in that state, checked in the same statement: a repeat (or a double tap arriving at the
+    // same moment) changes nothing and sends no second alerts
+    const [upd] = await conn.query("UPDATE users SET account_status='suspended' WHERE id=? AND account_status <> 'suspended'", [seeker.user_id]);
+    if (upd.affectedRows === 0) {
+      await conn.rollback();
+      return res.json({ message: 'Job seeker account is already deactivated' });
+    }
     await closeActiveApplications(conn, {
       where: 'ja.job_seeker_id = ?',
       params: [seeker.id],
@@ -590,7 +620,13 @@ router.put('/job-seekers/:id/reactivate', async (req, res) => {
     }
     const seeker = rows[0];
 
-    await conn.query("UPDATE users SET account_status='active' WHERE id=?", [seeker.user_id]);
+    // Only if not already in that state, checked in the same statement: a repeat (or a double tap arriving at the
+    // same moment) changes nothing and sends no second alerts
+    const [upd] = await conn.query("UPDATE users SET account_status='active' WHERE id=? AND account_status <> 'active'", [seeker.user_id]);
+    if (upd.affectedRows === 0) {
+      await conn.rollback();
+      return res.json({ message: 'Job seeker account is already active' });
+    }
 
     await conn.query(
       `INSERT INTO notifications (user_id, title, message, type)
@@ -630,7 +666,12 @@ router.put('/jobs/:id/close', async (req, res) => {
       return res.status(400).json({ error: 'This job post is already closed' });
     }
 
-    await conn.query("UPDATE job_posts SET status='closed' WHERE id=?", [req.params.id]);
+    // Closed in the same statement that checks it: a second close arriving at the same moment changes nothing
+    const [upd] = await conn.query("UPDATE job_posts SET status='closed' WHERE id=? AND status <> 'closed'", [req.params.id]);
+    if (upd.affectedRows === 0) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'This job post is already closed' });
+    }
     await closeJobRecords(conn, job.id, req.user.id, job.job_title, 'PESO Admin');
 
     await conn.query(
