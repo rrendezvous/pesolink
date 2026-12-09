@@ -61,6 +61,7 @@ router.get('/notifications', authenticate, async (req, res) => {
 
 // PUT /api/notifications/:id/read
 router.put('/notifications/:id/read', authenticate, async (req, res) => {
+  if (!/^d+$/.test(String(req.params.id))) return res.status(404).json({ error: 'Notification not found' });
   try {
     await db.query(
       'UPDATE notifications SET is_read = TRUE WHERE id = ? AND user_id = ?',

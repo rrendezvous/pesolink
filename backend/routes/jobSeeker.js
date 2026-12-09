@@ -167,6 +167,7 @@ router.post('/skills', async (req, res) => {
 
 // DELETE /api/job-seeker/skills/:skillId
 router.delete('/skills/:skillId', async (req, res) => {
+  if (!/^d+$/.test(String(req.params.skillId))) return res.status(404).json({ error: 'Skill not found' });
   const conn = await db.getConnection();
   try {
     const jsId = await getJobSeekerId(req.user.id, conn);

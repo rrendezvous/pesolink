@@ -388,6 +388,12 @@ for (const raw of ['"x"', '{bad json']) {
   check(`unreadable request body ${raw} -> 400 BAD_REQUEST_BODY`, r.status === 400 && j.code === 'BAD_REQUEST_BODY', `${r.status} ${JSON.stringify(j)}`);
 }
 
+// A non-number id in the address: "not found", not "Internal server error"
+for (const [m, p] of [['PUT', '/notifications/abc/read'], ['DELETE', '/job-seeker/skills/abc']]) {
+  const r = await call(m, p, mariaT);
+  check(`${m} ${p} -> 404 (not 500)`, r.status === 404, `${r.status} ${JSON.stringify(r.data)}`);
+}
+
 // Answers longer than the database column (or numbers larger than it holds): a 400 naming the field,
 // not a generic "Failed to ..." 500, and nothing saved
 const L = (n) => 'Z'.repeat(n);
