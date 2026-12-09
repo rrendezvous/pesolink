@@ -186,7 +186,7 @@ export default function AdminDashboard() {
               style={wide ? styles.wideCol : undefined}
               icon="bar-chart-outline"
               label="Reports"
-              detail="Registered, referred and placed job seekers (PDF)"
+              detail="PESO's monthly reports (Excel or PDF)"
               onPress={() => go('reports')}
             />
           </View>

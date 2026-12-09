@@ -1,6 +1,6 @@
 // ============================================================
 // Reports - PESO Admin (panel revision: report generation, Excel and PDF)
-// PESO Misamis Oriental's own monthly reports (Registered and Referred, Placed, LMI numbers), downloaded as
+// PESO Misamis Oriental's own monthly reports (Registered and Referred, Placed, Job Vacancies Solicited, LMI numbers), downloaded as
 // Excel (editable) or PDF, with the Prepared by / Noted by names typed here (remembered on this device).
 // Opens from Home (Manage), like Employers and Job Posts.
 // Counting rules: docs/REPORTS_COUNTING_RULES.md. Backend: routes/reports.js, services/pesoReports.js,
@@ -223,8 +223,15 @@ export default function Reports() {
                 note={`${plural(peso.registered_referred.summary.registered.total, 'registered', 'registered')} (PESO-Verified), ${plural(peso.registered_referred.summary.referred.total, 'referral', 'referrals')}`} />
               <Row testID="peso-row-placed" label="Job Applicants Placed" total={peso.placed.summary.total}
                 note={`${plural(peso.placed.summary.total, 'job seeker', 'job seekers')} hired`} />
+              {/* Shown when the server makes this report (an older server does not send it) */}
+              {!!peso.vacancies && (
+                <Row testID="peso-row-vacancies" label="Job Vacancies Solicited" total={peso.vacancies.total}
+                  note={`${num(peso.vacancies.local.total)} local, ${num(peso.vacancies.overseas.total)} overseas`} />
+              )}
               <Row testID="peso-row-lmi" label="Labor Market Information (LMI)" total={peso.lmi.vacancies_solicited.total}
-                note={`${plural(peso.lmi.vacancies_solicited.total, 'job vacancy', 'job vacancies')} solicited`} last />
+                note={peso.vacancies
+                  ? `${plural(peso.lmi.vacancies_solicited.total, 'job vacancy', 'job vacancies')}, ${num(peso.lmi.registered.total)} registered, ${num(peso.lmi.placed)} placed`
+                  : `${plural(peso.lmi.vacancies_solicited.total, 'job vacancy', 'job vacancies')} solicited`} last />
             </Card>
 
             <Text style={styles.sectionTitle}>Signatures on the reports</Text>

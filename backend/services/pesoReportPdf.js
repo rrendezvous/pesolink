@@ -1,6 +1,6 @@
 // ============================================================
 // PESO reports as a PDF, in the same layout as the Excel file (services/pesoReportXlsx.js), which copies
-// PESO Misamis Oriental's own files: Registered and Referred, Placed, LMI numbers.
+// PESO Misamis Oriental's own files: Registered and Referred, Placed, Job Vacancies Solicited, LMI numbers.
 // Folio landscape (13 x 8.5 in), like PESO's Excel page setup. No packages: drawn with the hand-written PDF
 // writer of services/reportPdf.js (standard Helvetica fonts).
 // ============================================================
@@ -209,6 +209,45 @@ function placedPart(doc, r, sig) {
   doc.y = signatures(doc, L + 30, PW / 2 + 60, bottom + 14, sig) + 4;
 }
 
+/** One part (LOCAL or OVERSEAS) of Job Vacancies Solicited, like PESO's Excel: title, period, the 6 columns, one row
+ *  per job post with NO., company and the company total on the company's first row, then TOTAL VACANCIES. */
+function vacancyPart(doc, part, periodTitle) {
+  if (!doc.room(110)) doc.newPage();
+  const c = PW / 2;
+  doc.text(c, doc.y + 12, part.title, { size: 11, bold: true, align: 'center' });
+  doc.text(c, doc.y + 26, periodTitle, { size: 10.5, bold: true, align: 'center' });
+  doc.y += 36;
+  const cols = [7.55, 48.11, 49.78, 27.22, 27.11, 28.66].map((w, i) => ({ w, align: [1, 2, 5].includes(i) ? 'left' : 'center' }));
+  const heads = ['NO.', 'NAME OF COMPANY/ESTABLISHMENT', 'VACANT POSITION/S', 'NUMBER OF VACANCIES', 'TOTAL NO. OF VACANCIES', 'WORK LOCATION'];
+  let xs = [];
+  const rows = [];
+  part.companies.forEach((co, i) => co.jobs.forEach((j, k) => rows.push([
+    k === 0 ? i + 1 : '', k === 0 ? co.company : '', dash(j.position), j.vacancies, k === 0 ? co.total : '', dash(j.location),
+  ])));
+  table(doc, {
+    cols,
+    head: (d, x, top) => { xs = x; heads.forEach((h, i) => headCell(d, x[i], top, x[i + 1] - x[i], 24, h)); return 24; },
+    rows,
+  });
+  if (!doc.room(20)) doc.newPage();
+  doc.rect(xs[3], doc.y, xs[5] - xs[3], 18, GREEN);
+  doc.box(xs[3], doc.y, xs[4] - xs[3], 18);
+  doc.box(xs[4], doc.y, xs[5] - xs[4], 18);
+  doc.text((xs[3] + xs[4]) / 2, doc.y + 12, 'TOTAL VACANCIES', { size: 8, bold: true, align: 'center' });
+  doc.text((xs[4] + xs[5]) / 2, doc.y + 12, String(part.total), { size: 8.5, bold: true, align: 'center', rgb: [1, 0, 0] });
+  doc.y += 18;
+}
+
+function vacanciesPart(doc, r, sig) {
+  const v = r.vacancies;
+  doc.newPage();
+  vacancyPart(doc, v.local, r.period.title);
+  doc.y += 24;
+  vacancyPart(doc, v.overseas, r.period.title);
+  if (!doc.room(80)) doc.newPage();
+  doc.y = signatures(doc, L + 30, PW / 2 + 60, doc.y + 18, sig) + 4;
+}
+
 function lmiPart(doc, r) {
   const l = r.lmi;
   doc.newPage();
@@ -255,8 +294,10 @@ function lmiPart(doc, r) {
   const b = section(colX[1], top, 'B. JOB APPLICANTS REGISTERED BY AGE GROUP', ['AGE GROUP', 'NUMBER'],
     [...l.age_groups.map((g) => [g.label, g.total]), ['TOTAL', reg.total]]);
   const top2 = Math.max(a, b) + 14;
-  const c2 = section(colX[0], top2, 'C. JOB VACANCIES SOLICITED', ['', 'NUMBER'],
-    [['Job vacancies solicited', l.vacancies_solicited.total], ['Job posts', l.vacancies_solicited.job_posts]]);
+  const vs = l.vacancies_solicited;
+  const c2 = section(colX[0], top2, 'C. JOB VACANCIES SOLICITED', ['JOB VACANCIES', 'NUMBER', 'PERCENT'],
+    [['LOCAL', vs.local, pct(vs.local_percent)], ['OVERSEAS', vs.overseas, pct(vs.overseas_percent)],
+      ['TOTAL', vs.total, vs.total ? '100.00%' : '-'], ['Job posts', vs.job_posts, '']]);
   const d2 = section(colX[1], top2, 'D. JOB APPLICANTS PLACED', ['', 'NUMBER'],
     [['Job applicants referred', l.referred], ['Job applicants placed', l.placed], ['Placed out of referred', pct(l.placed_percent_of_referred)]]);
   doc.y = Math.max(c2, d2) + 14;
@@ -273,6 +314,7 @@ function buildPesoReportPdf(r, sig) {
   const doc = new Doc();
   registeredPart(doc, r, sig);
   placedPart(doc, r, sig);
+  vacanciesPart(doc, r, sig);
   lmiPart(doc, r);
   return writePdf(doc.pages, {
     title: 'PESO reports',

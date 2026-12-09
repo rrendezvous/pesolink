@@ -2,16 +2,20 @@
 // PESO's own monthly reports (formats from the files PESO Misamis Oriental shared, October 2025 samples):
 //   1. Job Applicants Registered and Referred  (list + GENDER / REGISTERED / REFERRED summary)
 //   2. Job Applicants Placed                   (list + GENDER / PLACED summary; placed = Hired in PESO-Link)
-//   3. Labor Market Information (LMI) numbers  (registered by sex and age group, vacancies, placed)
+//   3. Job Vacancies Solicited                 (company, position, vacancies, total, work location; 4.-JOB-VACANCIES)
+//   4. Labor Market Information (LMI) numbers  (registered by sex and age group, vacancies local/overseas, placed)
 // Counting rules (docs/REPORTS_COUNTING_RULES.md), as PESO explained them (2026-12-08):
 //   Registered and Referred = job seekers PESO has verified ("registered") who were referred in the period
 //   (only PESO-Verified job seekers can be referred). One row per person with every referral in the period;
 //   REGISTERED counts the people, REFERRED counts the referrals (a person can be referred more than once).
 //   Placed = an application still Hired whose latest Hired change is in the period.
+//   Vacancies = job posts posted in the period (drafts left out); local or overseas from the work location
+//   (services/workLocation.js).
 // Read-only: every query here is a SELECT.
 // ============================================================
 
 const { periodLabel } = require('./reportPeriod');
+const { workLocationKind } = require('./workLocation');
 
 const PH_OFFSET_SEC = 8 * 60 * 60;
 const num = (v) => Number(v || 0);
@@ -69,7 +73,7 @@ const PERSON_COLUMNS = `js.id, js.first_name, js.middle_name, js.last_name, d.su
   DATE_FORMAT(js.date_of_birth, '%Y-%m-%d') AS dob, js.gender, js.civil_status, js.city, js.province,
   js.education_level, js.years_of_experience, js.employment_status, js.preferred_occupation`;
 
-/** Builds the three reports for a checked period (from reportPeriod.readPeriod). */
+/** Builds the four reports for a checked period (from reportPeriod.readPeriod). */
 async function buildPesoReports(queryable, period) {
   const range = [period.startSec, period.endSec];
 
@@ -112,11 +116,14 @@ async function buildPesoReports(queryable, period) {
     range
   );
 
-  // Job vacancies solicited: vacancies of job posts posted in the period (drafts left out)
-  const [[vac]] = await queryable.query(
-    `SELECT COALESCE(SUM(vacancies), 0) AS vacancies, COUNT(*) AS posts
-     FROM job_posts
-     WHERE status <> 'draft' AND UNIX_TIMESTAMP(posted_at) >= ? AND UNIX_TIMESTAMP(posted_at) < ?`,
+  // Job vacancies solicited: job posts posted in the period (drafts left out; closed posts still count).
+  // One list feeds both the Job Vacancies Solicited report and the LMI numbers, so their totals always agree.
+  const [posts] = await queryable.query(
+    `SELECT jp.id, jp.job_title, jp.vacancies, jp.location, e.id AS employer_id, e.company_name
+     FROM job_posts jp
+     JOIN employers e ON e.id = jp.employer_id
+     WHERE jp.status <> 'draft' AND UNIX_TIMESTAMP(jp.posted_at) >= ? AND UNIX_TIMESTAMP(jp.posted_at) < ?
+     ORDER BY jp.posted_at, jp.id`,
     range
   );
 
@@ -190,6 +197,22 @@ async function buildPesoReports(queryable, period) {
   ageGroups.push({ label: 'Not given', total: regSummary.total - ageGroups.reduce((s, g) => s + g.total, 0) });
   const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 10000) / 100 : null);
 
+  // ---- 4. Job Vacancies Solicited, as PESO's file: a LOCAL part and an OVERSEAS part; in each, one block per
+  // company (in order of its first post in that part) with one row per job post ----
+  const vac = { local: 0, overseas: 0, total: 0 };
+  const parts = { local: new Map(), overseas: new Map() };
+  for (const p of posts) {
+    const vacancies = num(p.vacancies);
+    const kind = workLocationKind(p.location);
+    vac[kind] += vacancies;
+    vac.total += vacancies;
+    const part = parts[kind];
+    if (!part.has(p.employer_id)) part.set(p.employer_id, { company: upper(p.company_name), jobs: [], total: 0 });
+    const c = part.get(p.employer_id);
+    c.jobs.push({ position: upper(p.job_title), vacancies, location: upper(p.location) });
+    c.total += vacancies;
+  }
+
   return {
     format: 'peso-2025',
     office: {
@@ -209,6 +232,12 @@ async function buildPesoReports(queryable, period) {
       rows: placedList.map(({ gender, job_seeker_id, ...r }) => r),
       summary: placedSummary,
     },
+    vacancies: {
+      title: 'JOB VACANCIES SOLICITED',
+      local: { title: 'LOCAL JOB VACANCIES UPDATES', companies: [...parts.local.values()], total: vac.local },
+      overseas: { title: 'OVERSEAS JOB VACANCIES UPDATES', companies: [...parts.overseas.values()], total: vac.overseas },
+      total: vac.total,
+    },
     lmi: {
       title: 'LABOR MARKET INFORMATION UPDATES',
       registered: {
@@ -217,7 +246,14 @@ async function buildPesoReports(queryable, period) {
         male_percent: pct(regSummary.male, regSummary.total),
       },
       age_groups: ageGroups,
-      vacancies_solicited: { total: num(vac.vacancies), job_posts: num(vac.posts) },
+      vacancies_solicited: {
+        total: vac.total,
+        job_posts: posts.length,
+        local: vac.local,
+        overseas: vac.overseas,
+        local_percent: pct(vac.local, vac.total),
+        overseas_percent: pct(vac.overseas, vac.total),
+      },
       referred: refSummary.total,
       placed: placedSummary.total,
       placed_percent_of_referred: pct(placedSummary.total, refSummary.total),

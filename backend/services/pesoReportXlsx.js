@@ -4,9 +4,11 @@
 //            columns and widths, Folio landscape, GENDER / REGISTERED / REFERRED summary, Prepared by / Noted by.
 //   Sheet 2 "Placed" = 2.-JOB-APPLICANTS-PLACED (Word table): No., Name, LAST REFERRED As/To, PLACED As/To,
 //            DATE, GENDER / PLACED summary, Prepared by / Noted by.
-//   Sheet 3 "LMI" = the numbers of 5.-LMI-ANALYSIS (Word): registered by sex and age group, vacancies
-//            solicited, placed; empty "Analysis" boxes and an activities table for PESO to fill in.
-// Left out (not recorded in PESO-Link): Local / Overseas / Government columns, TUPAD. Header: the Province seal only
+//   Sheet 3 "Job Vacancies Solicited" = 4.-JOB-VACANCIES-SOLICITED (Excel), PESO's January-April layout: LOCAL and
+//            OVERSEAS parts (company, vacant position, number, company total, work location), Prepared by / Noted by.
+//   Sheet 4 "LMI" = the numbers of 5.-LMI-ANALYSIS (Word): registered by sex and age group, vacancies
+//            solicited (local / overseas), placed; empty "Analysis" boxes and an activities table for PESO to fill in.
+// Left out (not recorded in PESO-Link): the Local / Overseas / Government direct-hired columns, TUPAD. Header: the Province seal only
 // (PESO approved it); PESO's other two logos (Bagong Pilipinas, Unity) are not added.
 // Input: services/pesoReports.js buildPesoReports(); signatories { prepared: {name, position}, noted: {...} }.
 // ============================================================
@@ -218,6 +220,58 @@ function placedSheet(book, r, sig) {
   signatures(sh, after + 1, 2, 5, sig);
 }
 
+/** One part (LOCAL or OVERSEAS) of the Job Vacancies Solicited sheet, as PESO's: title, period, the 6 columns,
+ *  one block per company (NO., company and the company total as a SUM formula on its first row), then the TOTAL row. */
+function vacancyPart(sh, row, part, periodTitle) {
+  const line = (text) => { sh.set(row, 1, text, X.title); sh.merge(row, 1, row, 6); sh.height(row, 15.6); row += 1; };
+  line(part.title);
+  line(periodTitle);
+  row += 1;
+  ['NO.', 'NAME OF COMPANY/ESTABLISHMENT', 'VACANT POSITION/S', 'NUMBER OF VACANCIES', 'TOTAL NO. OF VACANCIES', 'WORK LOCATION']
+    .forEach((h, i) => sh.set(row, i + 1, h, X.head));
+  sh.height(row, 20.4);
+  row += 1;
+  const first = row;
+  if (!part.companies.length) {
+    for (let c = 1; c <= 6; c += 1) sh.set(row, c, '-', X.cellC); // PESO writes "-" in a cell with no answer
+    sh.height(row, 18);
+    row += 1;
+  }
+  part.companies.forEach((co, i) => {
+    // As PESO's sheet: NO., company and the company total on the company's first row only (no merged cells,
+    // so the company name prints on its first row even when the list runs onto the next page)
+    const top = row;
+    co.jobs.forEach((j, k) => {
+      const position = dash(j.position);
+      const location = dash(j.location);
+      sh.set(row, 1, k === 0 ? i + 1 : null, X.cellC);
+      sh.set(row, 2, k === 0 ? co.company : null, X.cellL);
+      sh.set(row, 3, position, position === '-' ? X.cellC : X.cellL);
+      sh.set(row, 4, j.vacancies, X.cellC);
+      if (k > 0) sh.set(row, 5, null, X.cellC);
+      sh.set(row, 6, location, location === '-' ? X.cellC : X.cellL);
+      const lines = Math.max(linesFor(j.position, 49), linesFor(j.location, 28), k === 0 ? linesFor(co.company, 48) : 1);
+      sh.height(row, Math.max(18, lines * 13 + 4));
+      row += 1;
+    });
+    sh.formula(top, 5, `SUM(D${top}:D${row - 1})`, co.total, X.cellC);
+  });
+  sh.set(row, 4, 'TOTAL VACANCIES', X.sumTotalLabel);
+  if (part.companies.length) sh.formula(row, 5, `SUM(E${first}:E${row - 1})`, part.total, X.sumTotal);
+  else sh.set(row, 5, 0, X.sumTotal);
+  return row + 1;
+}
+
+/** Sheet "Job Vacancies Solicited" = 4.-JOB-VACANCIES-SOLICITED (Excel), PESO's January-April layout:
+ *  LOCAL JOB VACANCIES UPDATES and OVERSEAS JOB VACANCIES UPDATES, then Prepared by / Noted by. */
+function vacanciesSheet(book, r, sig) {
+  const v = r.vacancies;
+  const sh = book.sheet('Job Vacancies Solicited', { cols: [7.55, 48.11, 49.78, 27.22, 27.11, 28.66], landscape: true });
+  let row = vacancyPart(sh, 1, v.local, r.period.title);
+  row = vacancyPart(sh, row + 2, v.overseas, r.period.title);
+  signatures(sh, row + 2, 2, 4, sig);
+}
+
 function lmiSheet(book, r) {
   const l = r.lmi;
   const sh = book.sheet('LMI', { cols: [40, 16, 16, 30], landscape: false });
@@ -251,9 +305,13 @@ function lmiSheet(book, r) {
   analysis('B');
 
   sh.set(row, 1, 'C. JOB VACANCIES SOLICITED', X.section); row += 1;
-  ['', 'NUMBER'].forEach((h, i) => sh.set(row, i + 1, h || null, X.sumHead)); row += 1;
-  sh.set(row, 1, 'Job vacancies solicited', X.sumLabel); sh.set(row, 2, l.vacancies_solicited.total, X.sumNum); row += 1;
-  sh.set(row, 1, 'Job posts', X.sumLabel); sh.set(row, 2, l.vacancies_solicited.job_posts, X.sumNum); row += 1;
+  ['JOB VACANCIES', 'NUMBER', 'PERCENT'].forEach((h, i) => sh.set(row, i + 1, h, X.sumHead)); row += 1;
+  const vs = l.vacancies_solicited;
+  for (const [label, n, p] of [['LOCAL', vs.local, vs.local_percent], ['OVERSEAS', vs.overseas, vs.overseas_percent]]) {
+    sh.set(row, 1, label, X.sumLabel); sh.set(row, 2, n, X.sumNum); sh.set(row, 3, p === null ? null : p / 100, X.sumPct); row += 1;
+  }
+  sh.set(row, 1, 'TOTAL', X.sumTotalLabel); sh.set(row, 2, vs.total, X.sumTotal); sh.set(row, 3, vs.total ? 1 : null, X.sumPct); row += 1;
+  sh.set(row, 1, 'Job posts', X.sumLabel); sh.set(row, 2, vs.job_posts, X.sumNum); row += 1;
   row += 1;
   analysis('C');
 
@@ -275,6 +333,7 @@ function buildPesoReportXlsx(r, sig) {
   const book = new Workbook(STYLES, { title: `PESO reports - ${r.period.label}` });
   registeredSheet(book, r, sig);
   placedSheet(book, r, sig);
+  vacanciesSheet(book, r, sig);
   lmiSheet(book, r);
   return book.toBuffer();
 }
