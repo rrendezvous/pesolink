@@ -23,7 +23,6 @@ All passwords are `Test@123` except the admin's.
 | ana.bautista@example.com | **PESO-Verified**; no applications |
 | hr@techcorp.ph | Approved employer: Junior Software Developer, IT Support Staff |
 | hr@northstar.ph | Approved employer: Store Cashier, Warehouse Clerk, Delivery Rider, Food Kiosk Cook |
-| hr@bluemountain.ph | **Pending** employer approval |
 
 > **Note.** If the manuscript has not been updated yet for the 3-skill minimum, start the backend with `MIN_SKILL_MATCHES=0` so the app matches §3.5.1 of the paper (missing skills never block).
 
@@ -46,7 +45,7 @@ All passwords are `Test@123` except the admin's.
    - My Applications: the card shows **PESO-Referred / For Review**.
 3. **Employer receives and updates** (TC-A-15, A-16)
    - Log in as hr@techcorp.ph. Alerts shows *New PESO-Referred Applicant*.
-   - Manage Jobs, Junior Software Developer, Applicants (or the **Applicants** tab, then tap Junior Software Developer). Juan appears with his NSRP summary and matched/missing skills.
+   - **Jobs** tab, Junior Software Developer, **Applicants** (or the **Applicants** tab, then tap Junior Software Developer). Juan appears with his NSRP summary and matched/missing skills.
    - Set **For Interview**.
 4. **Seeker sees the update**
    - As Juan: Alerts shows *Application Status Updated*.
@@ -104,7 +103,7 @@ All passwords are `Test@123` except the admin's.
 
 ### W2: The employer closes the job after hiring (TC-A-18)
 
-1. Continue from W1. As hr@northstar.ph: Manage Jobs, **Close** Food Kiosk Cook.
+1. Continue from W1. As hr@northstar.ph: **Jobs** tab, Food Kiosk Cook, **Stop accepting applications**, then **Close Job Post**.
 2. As Maria: Alerts shows *Application Closed*: "… This is not a rejection; you may apply to other jobs." My Applications shows **Closed**.
 3. As Ana: still **Hired**.
 
@@ -142,14 +141,14 @@ All passwords are `Test@123` except the admin's.
 
 ### W8: Employer account approval (TC-A-23)
 
-- As admin: Employers, **Pending Approval**, Blue Mountain Resort, then **Approve**, then **Approve** again in the dialog.
-- *Shown:* Pending Approval (0), Active (4). The employer can now sign in and post jobs.
+- Employers do not sign up in the app. PESO approves the employer's requirements outside the system, then the admin creates the account: Home, **Employers**, **+ Create Employer Account**, fill in the email, a starting password and the company details, then **Create Account**.
+- *Shown:* the new employer appears under Active and can sign in and post jobs right away. (The demo data has no pending employer; the Pending Approval screen is kept only as a safety net.)
 
 ### W9: OCR as the form's owner (TC-B-06, B-07, B-09)
 
 The OCR samples belong to **Juan Dela Cruz Santos**, not to a seeded account. Register him first (Sign Up, any email), then:
 
-1. Profile, **Use OCR Assistant**, Gallery, page 1, **Scan and Pre-fill** (about 1 minute), OK.
+1. Profile, **Fill from a scanned NSRP form (OCR Assistant, optional)**, Gallery, page 1, **Scan and Pre-fill** (about 1 minute), OK.
 2. Gallery, page 2 (check the preview shows page 2), **Scan and Pre-fill**, OK. Both pages are now in one review.
 3. Scroll the review: every field matches the paper, NA items are blank, and the ticks (Male, Single, Unemployed / New Entrant, Local, the language grid, Computer Literate, Photography) are set.
 4. **Confirm and Save**. Back in Profile: *23/23 required items complete*.
