@@ -45,7 +45,8 @@ export function NsrpProfileView({ profile, skills }: { profile: any; skills: any
         <Field label="Civil Status" value={optionLabel(p.civil_status)} />
         <Field label="Religion" value={full.religion} />
         <Field label="Height" value={full.height} />
-        <Field label="Disability" value={[full.disability, full.disability_other].filter(Boolean).join(' - ')} />
+        {/* Older records (demo data, test accounts) hold the word "none"; show it like the other answers */}
+        <Field label="Disability" value={[/^none$/i.test(String(full.disability || '').trim()) ? 'None' : full.disability, full.disability_other].filter(Boolean).join(' - ')} />
       </Section>
 
       <Section title="Contact and Address">

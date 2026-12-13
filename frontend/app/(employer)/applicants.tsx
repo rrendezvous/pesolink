@@ -414,7 +414,7 @@ export default function Applicants() {
                   <Row left="Name" right={`${selected.first_name} ${selected.last_name}`} />
                   <Row left="Email" right={selected.email} />
                   <Row left="Contact" right={selected.contact_number || 'N/A'} />
-                  <Row left="Location" right={`${selected.city || ''} ${selected.province || ''}`} />
+                  <Row left="Location" right={[selected.city, selected.province].filter(Boolean).join(', ') || 'N/A'} />
                   <Row left="Education" right={selected.education_level || 'N/A'} />
                   <Row left="Course" right={selected.course || 'N/A'} />
                   <Row left="Experience" right={`${selected.years_of_experience || 0} yr`} />

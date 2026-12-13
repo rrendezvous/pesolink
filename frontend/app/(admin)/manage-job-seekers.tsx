@@ -267,7 +267,7 @@ export default function NsrpVerification() {
                   <StatusBadge status={item.nsrp_status || 'not_submitted'} />
                 </View>
                 <View style={{ marginTop: Spacing.sm }}>
-                  <Row left="Location" right={`${item.city || ''} ${item.province || ''}`.trim() || 'N/A'} />
+                  <Row left="Location" right={[item.city, item.province].filter(Boolean).join(', ') || 'N/A'} />
                   <Row left="Required Items" right={item.profile_completed ? 'Complete' : 'Incomplete'} />
                   {/* Uploaded NSRP form photos, so PESO need not open each job seeker to find out. */}
                   <View testID={`seeker-photos-${item.id}`}>
