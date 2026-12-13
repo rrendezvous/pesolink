@@ -14,6 +14,10 @@ const OPTION_LABELS: Record<string, string> = Object.fromEntries(
     .map((o) => [o.value, o.label]),
 );
 export const optionLabel = (value?: string | null) => (value ? OPTION_LABELS[value] || value : '');
+// Yes/No answers and the Local/Overseas ticks are stored in lowercase ("yes", "local, overseas"); show them as on the form.
+const WORD_LABELS: Record<string, string> = { yes: 'Yes', no: 'No', local: 'Local', overseas: 'Overseas', none: 'None' };
+const wordLabel = (value?: string | null) => String(value || '').split(',').map((w) => w.trim()).filter(Boolean)
+  .map((w) => WORD_LABELS[w.toLowerCase()] || w).join(', ');
 
 export function NsrpRequirements({ requirements }: { requirements?: any }) {
   if (!requirements) return null;
@@ -71,14 +75,14 @@ export function NsrpProfileView({ profile, skills }: { profile: any; skills: any
       <Section title="Employment Status / Type">
         <Field label="Employment Status" value={optionLabel(p.employment_status)} />
         <Field label="Employment Type" value={[optionLabel(full.employment_type), full.terminated_abroad_country, full.employment_type_other].filter(Boolean).join(' - ')} />
-        <Field label="Actively Looking for Work" value={[full.looking_for_work, full.looking_duration].filter(Boolean).join(' - ')} />
-        <Field label="Willing to Work Immediately" value={[full.willing_to_work_immediately, full.available_when].filter(Boolean).join(' - ')} />
-        <Field label="4Ps Beneficiary" value={[full.four_ps_beneficiary, full.household_id && `HH ID ${full.household_id}`].filter(Boolean).join(' - ')} />
+        <Field label="Actively Looking for Work" value={[wordLabel(full.looking_for_work), full.looking_duration].filter(Boolean).join(' - ')} />
+        <Field label="Willing to Work Immediately" value={[wordLabel(full.willing_to_work_immediately), full.available_when].filter(Boolean).join(' - ')} />
+        <Field label="4Ps Beneficiary" value={[wordLabel(full.four_ps_beneficiary), full.household_id && `HH ID ${full.household_id}`].filter(Boolean).join(' - ')} />
       </Section>
 
       <Section title="II. Job Preference">
         <Field label="Preferred Occupations" value={full.preferred_occupations || p.preferred_occupation} />
-        <Field label="Preferred Work Location" value={full.preferred_work_location} />
+        <Field label="Preferred Work Location" value={wordLabel(full.preferred_work_location)} />
         <Field label="Local Locations" value={full.preferred_local_locations} />
         <Field label="Overseas Locations" value={full.preferred_overseas_locations} />
         <Field label="Expected Salary" value={full.expected_salary} />
