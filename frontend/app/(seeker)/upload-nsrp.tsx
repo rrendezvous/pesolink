@@ -281,17 +281,18 @@ export default function UploadNSRP() {
     return 'backend_error';
   };
 
-  const getOcrStatusTitle = () => {
-    if (ocrStatus === 'backend_unreachable') return 'Backend could not be reached';
-    if (ocrStatus === 'timeout') return 'OCR timed out';
-    if (ocrStatus === 'backend_error') return 'OCR backend error';
-    if (ocrStatus === 'too_large') return 'Photo is too large';
-    if (ocrStatus === 'unreadable_image') return 'Image could not be opened';
-    if (ocrStatus === 'no_text') return 'OCR ran but found no text';
-    if (ocrStatus === 'no_fields') return 'OCR ran but found no reliable NSRP fields';
-    if (ocrStatus === 'not_nsrp') return 'This is not an NSRP Form 1 page';
+  const ocrStatusTitle = (status: string) => {
+    if (status === 'backend_unreachable') return 'Backend could not be reached';
+    if (status === 'timeout') return 'OCR timed out';
+    if (status === 'backend_error') return 'OCR backend error';
+    if (status === 'too_large') return 'Photo is too large';
+    if (status === 'unreadable_image') return 'Image could not be opened';
+    if (status === 'no_text') return 'OCR ran but found no text';
+    if (status === 'no_fields') return 'OCR ran but found no reliable NSRP fields';
+    if (status === 'not_nsrp') return 'This is not an NSRP Form 1 page';
     return 'OCR did not extract usable text';
   };
+  const getOcrStatusTitle = () => ocrStatusTitle(ocrStatus);
 
   const getOcrStatusMessage = () => {
     if (ocrStatus === 'fields_extracted') {
@@ -440,6 +441,10 @@ export default function UploadNSRP() {
         }));
         const title = nextPageType === 'page2' ? 'Page 2 OCR Complete' : 'OCR Complete';
         Alert.alert(title, 'Text was extracted into editable fields. Please scroll down to review and edit before saving.');
+      } else {
+        // Nothing usable was read (blank page, not a form, no text): say so here too, not only in the card below
+        // the buttons, so the end of the spinner is never the only sign.
+        Alert.alert(ocrStatusTitle(nextStatus), exRes.data.notice || exRes.data.error_message || 'Please encode each NSRP field manually below.');
       }
 
     } catch (err) {
@@ -447,10 +452,13 @@ export default function UploadNSRP() {
       setExtracted((current: any) => current || savedProfile || emptyExtracted);
       setOcrRegions(null);
       setOcrSuccess(false);
-      setOcrStatus(getRequestFailureStatus(err));
+      const failure = getRequestFailureStatus(err);
+      const failureMessage = getOcrRequestMessage(err, stage);
+      setOcrStatus(failure);
       setFieldCount(0);
       setPageType('');
-      setOcrMessage(getOcrRequestMessage(err, stage));
+      setOcrMessage(failureMessage);
+      Alert.alert(ocrStatusTitle(failure), failureMessage);
     } finally {
       setUploading(false);
       setExtracting(false);
