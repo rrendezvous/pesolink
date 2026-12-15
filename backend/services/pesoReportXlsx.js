@@ -11,11 +11,13 @@
 // Left out (not recorded in PESO-Link): the Local / Overseas / Government direct-hired columns, TUPAD. Header: the Province seal only
 // (PESO approved it); PESO's other two logos (Bagong Pilipinas, Unity) are not added.
 // Input: services/pesoReports.js buildPesoReports(); signatories { prepared: {name, position}, noted: {...} }.
+// PESO Admin may download all four or only some of them (parts, services/reportParts.js); the order stays the same.
 // ============================================================
 const fs = require('fs');
 const path = require('path');
 const { Workbook } = require('./xlsxWriter');
 const { dash } = require('./pesoReports');
+const { REPORT_PARTS, PART_FILE_LABELS } = require('./reportParts');
 
 const GREEN = 'FFC6E0B4'; // PESO's summary fill (Office green, 60% lighter)
 const thin = '<border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right>'
@@ -329,16 +331,20 @@ function lmiSheet(book, r) {
   for (let i = 0; i < 4; i++) { sh.merge(row, 1, row, 3, X.box); sh.set(row, 4, null, X.box); sh.height(row, 20); row += 1; }
 }
 
-function buildPesoReportXlsx(r, sig) {
+/** parts: which reports to include (see services/reportParts.js); all four when not given. */
+function buildPesoReportXlsx(r, sig, parts = REPORT_PARTS) {
   const book = new Workbook(STYLES, { title: `PESO reports - ${r.period.label}` });
-  registeredSheet(book, r, sig);
-  placedSheet(book, r, sig);
-  vacanciesSheet(book, r, sig);
-  lmiSheet(book, r);
+  if (parts.includes('registered')) registeredSheet(book, r, sig);
+  if (parts.includes('placed')) placedSheet(book, r, sig);
+  if (parts.includes('vacancies')) vacanciesSheet(book, r, sig);
+  if (parts.includes('lmi')) lmiSheet(book, r);
   return book.toBuffer();
 }
 
-/** "PESO-Reports-2026-12-01-to-2026-12-31.xlsx" (or .pdf) */
-const pesoReportFileName = (from, to, ext) => `PESO-Reports-${from}${from === to ? '' : `-to-${to}`}.${ext}`;
+/** "PESO-Reports-2026-12-01-to-2026-12-31.xlsx" (or .pdf); one report only: "PESO-Placed-2026-12-01-to-2026-12-31.xlsx" */
+const pesoReportFileName = (from, to, ext, parts = REPORT_PARTS) => {
+  const what = parts.length === 1 ? PART_FILE_LABELS[parts[0]] : 'Reports';
+  return `PESO-${what}-${from}${from === to ? '' : `-to-${to}`}.${ext}`;
+};
 
 module.exports = { buildPesoReportXlsx, pesoReportFileName };

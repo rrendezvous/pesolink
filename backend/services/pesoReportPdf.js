@@ -7,6 +7,7 @@
 const { winAnsi, pdfString } = require('./nsrpPdf');
 const { wrap, writePdf, textWidth } = require('./reportPdf');
 const { dash } = require('./pesoReports');
+const { REPORT_PARTS } = require('./reportParts');
 
 // The Province of Misamis Oriental official seal (PESO approved its use), centred above the header like PESO's files.
 const SEAL = require('fs').readFileSync(require('path').join(__dirname, '..', 'assets', 'misor-provincial-seal.jpg'));
@@ -310,12 +311,13 @@ function lmiPart(doc, r) {
   for (let i = 0; i < 3; i++) { doc.box(L, doc.y, w1, 16); doc.box(L + w1, doc.y, R - L - w1, 16); doc.y += 16; }
 }
 
-function buildPesoReportPdf(r, sig) {
+/** parts: which reports to include (see services/reportParts.js); all four when not given. */
+function buildPesoReportPdf(r, sig, parts = REPORT_PARTS) {
   const doc = new Doc();
-  registeredPart(doc, r, sig);
-  placedPart(doc, r, sig);
-  vacanciesPart(doc, r, sig);
-  lmiPart(doc, r);
+  if (parts.includes('registered')) registeredPart(doc, r, sig);
+  if (parts.includes('placed')) placedPart(doc, r, sig);
+  if (parts.includes('vacancies')) vacanciesPart(doc, r, sig);
+  if (parts.includes('lmi')) lmiPart(doc, r);
   return writePdf(doc.pages, {
     title: 'PESO reports',
     images: [{ name: 'Im1', data: SEAL, width: SEAL_SIZE, height: SEAL_SIZE }],
