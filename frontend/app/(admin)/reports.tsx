@@ -279,7 +279,7 @@ export default function Reports() {
               {partChoices.map((p) => {
                 const on = parts.includes(p.key);
                 return (
-                  <Chip key={p.key} testID={`part-${p.key}`} label={on ? `\u2713 ${p.label}` : p.label} active={on}
+                  <Chip key={p.key} testID={`part-${p.key}`} label={p.label} active={on} tick
                     onPress={() => togglePart(p.key)} />
                 );
               })}
