@@ -1,7 +1,8 @@
 // ============================================================
 // Reports - PESO Admin (panel revision: report generation, Excel and PDF)
 // PESO Misamis Oriental's own monthly reports (Registered and Referred, Placed, Job Vacancies Solicited, LMI numbers), downloaded as
-// Excel (editable) or PDF, with the Prepared by / Noted by names typed here (remembered on this device).
+// Excel (editable) or PDF, with the Prepared by / Noted by names typed here (remembered on this device). PESO Admin ticks
+// which reports go in the file (all four at the start).
 // Opens from Home (Manage), like Employers and Job Posts.
 // Counting rules: docs/REPORTS_COUNTING_RULES.md. Backend: routes/reports.js, services/pesoReports.js,
 // pesoReportXlsx.js, pesoReportPdf.js.
@@ -17,7 +18,7 @@ import { Card, Button, BackLink, Input, Chip } from '../../src/components/ui';
 import { api, getApiError } from '../../src/api/client';
 import { downloadNsrpPdf as downloadPdf } from '../../src/utils/nsrpPdf';
 import { todayIso, maskMdy, mdyToIso } from '../../src/utils/dates';
-import { Colors, Spacing, FontSize, Radius } from '../../src/constants/theme';
+import { Colors, Spacing, FontSize, Radius, StatusColors } from '../../src/constants/theme';
 import { useWideWeb, webHeader } from '../../src/utils/webLayout';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -33,6 +34,15 @@ const plural = (n: number, one: string, many: string) => `${Number(n).toLocaleSt
 const SIGNERS_KEY = 'pesoReportSigners.v1';
 type Signers = { prepared: { name: string; position: string }; noted: { name: string; position: string } };
 const NO_SIGNERS: Signers = { prepared: { name: '', position: '' }, noted: { name: '', position: '' } };
+
+// The reports PESO Admin can tick for the download (same names and order as the server: services/reportParts.js).
+type ReportPart = 'registered' | 'placed' | 'vacancies' | 'lmi';
+const REPORT_PARTS: { key: ReportPart; label: string }[] = [
+  { key: 'registered', label: 'Registered and Referred' },
+  { key: 'placed', label: 'Placed' },
+  { key: 'vacancies', label: 'Job Vacancies Solicited' },
+  { key: 'lmi', label: 'LMI' },
+];
 
 export default function Reports() {
   // PESO Admin website on a laptop: light page header (phones: unchanged).
@@ -55,6 +65,8 @@ export default function Reports() {
   const [peso, setPeso] = useState<any>(null);
   const [signers, setSigners] = useState<Signers>(NO_SIGNERS);
   const [pesoDownloading, setPesoDownloading] = useState<'' | 'xlsx' | 'pdf'>('');
+  // Reports to put in the download (all four at the start).
+  const [parts, setParts] = useState<ReportPart[]>(REPORT_PARTS.map((p) => p.key));
   const requestId = useRef(0);
 
   useEffect(() => {
@@ -139,15 +151,22 @@ export default function Reports() {
     setRefreshing(false);
   };
 
+  // An older server has no Job Vacancies Solicited report, so it is not offered there.
+  const partChoices = REPORT_PARTS.filter((p) => p.key !== 'vacancies' || !!peso?.vacancies);
+  const chosenParts = partChoices.filter((p) => parts.includes(p.key)).map((p) => p.key);
+  const togglePart = (key: ReportPart) => setParts((cur) => (cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key]));
+
   const downloadPeso = async (format: 'xlsx' | 'pdf') => {
-    if (!peso || pesoDownloading) return;
+    if (!peso || pesoDownloading || !chosenParts.length) return;
     setPesoDownloading(format);
     const trim = (v: string) => v.trim();
     const body = {
       prepared: { name: trim(signers.prepared.name), position: trim(signers.prepared.position) },
       noted: { name: trim(signers.noted.name), position: trim(signers.noted.position) },
     };
-    const problem = await downloadPdf(`/admin/reports/peso/link?from=${peso.period.from}&to=${peso.period.to}&format=${format}`, body);
+    // All ticked: no list is sent, so the file is the same as before this choice existed.
+    const only = chosenParts.length < partChoices.length ? `&parts=${chosenParts.join(',')}` : '';
+    const problem = await downloadPdf(`/admin/reports/peso/link?from=${peso.period.from}&to=${peso.period.to}&format=${format}${only}`, body);
     setPesoDownloading('');
     if (problem) Alert.alert('Could not download the report', problem);
   };
@@ -255,11 +274,24 @@ export default function Reports() {
                 </View>
               </View>
             </Card>
+            <Text style={styles.sectionTitle}>Reports to download</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} testID="report-parts">
+              {partChoices.map((p) => {
+                const on = parts.includes(p.key);
+                return (
+                  <Chip key={p.key} testID={`part-${p.key}`} label={on ? `\u2713 ${p.label}` : p.label} active={on}
+                    onPress={() => togglePart(p.key)} />
+                );
+              })}
+            </ScrollView>
+            {!chosenParts.length && (
+              <Text testID="report-parts-none" style={styles.partsNone}>Pick at least one report.</Text>
+            )}
             <View style={styles.pesoButtons}>
               <Button testID="peso-download-xlsx" title="Download Excel" onPress={() => downloadPeso('xlsx')}
-                loading={pesoDownloading === 'xlsx'} disabled={loading || !!pesoDownloading} style={styles.pesoButton} />
+                loading={pesoDownloading === 'xlsx'} disabled={loading || !!pesoDownloading || !chosenParts.length} style={styles.pesoButton} />
               <Button testID="peso-download-pdf" title="Download PDF" variant="secondary" onPress={() => downloadPeso('pdf')}
-                loading={pesoDownloading === 'pdf'} disabled={loading || !!pesoDownloading} style={styles.pesoButton} />
+                loading={pesoDownloading === 'pdf'} disabled={loading || !!pesoDownloading || !chosenParts.length} style={styles.pesoButton} />
             </View>
           </View>
         )}
@@ -323,6 +355,7 @@ const styles = StyleSheet.create({
   rowNum: { fontSize: FontSize.md, fontWeight: '900', color: Colors.primaryDark, fontVariant: ['tabular-nums'] },
   rowNote: { fontSize: FontSize.xs, color: Colors.gray, marginTop: 3, lineHeight: 16 },
   signerHead: { fontSize: FontSize.sm, fontWeight: '800', color: Colors.textDark, marginBottom: 4 },
+  partsNone: { color: StatusColors.needs_revision.text, fontSize: FontSize.xs, fontWeight: '700', marginTop: 2 },
   pesoButtons: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md },
   pesoButton: { flex: 1 },
 });

@@ -1,8 +1,9 @@
 // ============================================================
-// PESO Admin reports (PESO Misamis Oriental's own 3 reports): read-only
+// PESO Admin reports (PESO Misamis Oriental's own 4 reports): read-only
 //   GET  /api/admin/reports/peso?from=YYYY-MM-DD&to=YYYY-MM-DD           PESO's own reports: lists + numbers
-//   POST /api/admin/reports/peso/link?from=...&to=...&format=xlsx|pdf    a download link; body: { prepared:
-//        { name, position }, noted: { name, position } } (the signature names, typed on the Reports screen)
+//   POST /api/admin/reports/peso/link?from=...&to=...&format=xlsx|pdf[&parts=registered,placed,vacancies,lmi]
+//        a download link; body: { prepared: { name, position }, noted: { name, position } } (the signature names,
+//        typed on the Reports screen). parts = which reports go in the file; left out = all four.
 //   GET  /api/admin/reports/file/:code                                   the file (no login header; code checked)
 // The phone opens the PDF in the browser, which cannot send the app's login header, so the app first asks
 // for a short-lived link, as for the NSRP Form 1 PDF. The code is signed with its own key (derived from
@@ -18,6 +19,7 @@ const { readPeriod } = require('../services/reportPeriod');
 const { buildPesoReports } = require('../services/pesoReports');
 const { buildPesoReportXlsx, pesoReportFileName } = require('../services/pesoReportXlsx');
 const { buildPesoReportPdf } = require('../services/pesoReportPdf');
+const { readParts } = require('../services/reportParts');
 
 const router = express.Router();
 const AUDIENCE = 'report-pdf';
@@ -50,6 +52,9 @@ router.get('/file/:code', async (req, res) => {
   if (claim.kind !== 'peso') return fail(res, 401, 'This download link has expired. Please go back to the app and tap Download again.');
   const period = readPeriod(claim.from, claim.to);
   if (period.error) return fail(res, 400, period.error);
+  // A link made before the report choice existed has no parts: all four, as then.
+  const chosen = readParts(Array.isArray(claim.parts) ? claim.parts.join(',') : undefined);
+  if (chosen.error) return fail(res, 400, chosen.error);
   try {
     const [users] = await db.query('SELECT role, account_status FROM users WHERE id = ?', [claim.by]);
     const user = users[0];
@@ -62,12 +67,12 @@ router.get('/file/:code', async (req, res) => {
     const report = await buildPesoReports(db, period);
     const sig = readSignatories(claim.sig);
     if (claim.fmt === 'xlsx') {
-      file = buildPesoReportXlsx(report, sig);
+      file = buildPesoReportXlsx(report, sig, chosen.parts);
       type = XLSX_TYPE;
-      name = pesoReportFileName(period.from, period.to, 'xlsx');
+      name = pesoReportFileName(period.from, period.to, 'xlsx', chosen.parts);
     } else {
-      file = buildPesoReportPdf(report, sig);
-      name = pesoReportFileName(period.from, period.to, 'pdf');
+      file = buildPesoReportPdf(report, sig, chosen.parts);
+      name = pesoReportFileName(period.from, period.to, 'pdf', chosen.parts);
     }
     res.set('Content-Type', type);
     res.set('Content-Disposition', `attachment; filename="${name}"`);
@@ -97,7 +102,11 @@ router.post('/peso/link', (req, res) => {
   if (period.error) return res.status(400).json({ error: period.error, code: 'BAD_PERIOD' });
   const fmt = req.query.format;
   if (fmt !== 'xlsx' && fmt !== 'pdf') return res.status(400).json({ error: 'Choose Excel or PDF.', code: 'BAD_FORMAT' });
-  const code = jwt.sign({ by: req.user.id, from: period.from, to: period.to, kind: 'peso', fmt, sig: readSignatories(req.body) }, downloadKey(), {
+  const chosen = readParts(req.query.parts);
+  if (chosen.error) return res.status(400).json({ error: chosen.error, code: 'BAD_PARTS' });
+  const code = jwt.sign({
+    by: req.user.id, from: period.from, to: period.to, kind: 'peso', fmt, parts: chosen.parts, sig: readSignatories(req.body),
+  }, downloadKey(), {
     audience: AUDIENCE, expiresIn: LIFETIME_SECONDS, algorithm: 'HS256',
   });
   res.json({ url: `/api/admin/reports/file/${code}`, expires_in: LIFETIME_SECONDS });

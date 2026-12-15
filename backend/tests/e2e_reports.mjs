@@ -354,6 +354,70 @@ check('no signer names: blank signature lines (download still works)', noSig.sta
 const forgedPeso = jwt.sign({ by: employerUser, from: '2001-03-01', to: '2001-03-31', kind: 'peso', fmt: 'xlsx' }, reportKey, { audience: 'report-pdf', expiresIn: 60, algorithm: 'HS256' });
 check('a PESO report code naming a non-admin account -> 403', (await fetch(`${ROOT}/api/admin/reports/file/${forgedPeso}`)).status === 403);
 
+// ---- Download only the chosen reports (parts) ----
+const partLink = (fmt, partsParam, body = signers) => call('POST', `/admin/reports/peso/link?from=2001-03-01&to=2001-03-31&format=${fmt}${partsParam === undefined ? '' : `&parts=${encodeURIComponent(partsParam)}`}`, adminT, body);
+const getFile = async (link) => {
+  const f = await fetch(`${ROOT}${link.data.url}`);
+  return { status: f.status, name: (f.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1], buf: Buffer.from(await f.arrayBuffer()) };
+};
+const sheetNames = (buf) => [...unzipText(buf)['xl/workbook.xml'].matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]);
+const pdfPages = (buf) => Number(buf.toString('latin1').match(/\/Count (\d+) >>/)?.[1]);
+const singles = [
+  ['registered', 'Registered and Referred', 'Registered-and-Referred', '(JOB APPLICANTS REGISTERED AND REFERRED)'],
+  ['placed', 'Placed', 'Placed', '(JOB APPLICANTS PLACED)'],
+  ['vacancies', 'Job Vacancies Solicited', 'Job-Vacancies-Solicited', '(LOCAL JOB VACANCIES UPDATES)'],
+  ['lmi', 'LMI', 'LMI', '(LABOR MARKET INFORMATION UPDATES)'],
+];
+const allTitles = singles.map((x) => x[3]);
+for (const [key, sheet, fileLabel, pdfTitle] of singles) {
+  const x = await getFile(await partLink('xlsx', key));
+  const names = x.status === 200 ? sheetNames(x.buf) : [];
+  check(`only ${key}: Excel has just the "${sheet}" sheet, file PESO-${fileLabel}-...xlsx`, x.status === 200 && names.length === 1 && names[0] === sheet
+    && x.name === `PESO-${fileLabel}-2001-03-01-to-2001-03-31.xlsx` && !unzipText(x.buf)['xl/worksheets/sheet2.xml'], `${x.status} ${names} ${x.name}`);
+  const p = await getFile(await partLink('pdf', key));
+  const t = p.buf.toString('latin1');
+  check(`only ${key}: PDF has just its own report, file PESO-${fileLabel}-...pdf`, p.status === 200 && t.startsWith('%PDF-1.4')
+    && allTitles.every((tt) => t.includes(tt) === (tt === pdfTitle)) && p.name === `PESO-${fileLabel}-2001-03-01-to-2001-03-31.pdf`,
+  `${p.status} ${p.name} pages ${pdfPages(p.buf)}`);
+  const xref = Number(t.match(/startxref\n(\d+)/)?.[1]);
+  check(`only ${key}: PDF cross-reference table in place, first page is not blank`, t.slice(xref, xref + 4) === 'xref' && /\/Count \d+ >>/.test(t)
+    && (key === 'vacancies' || key === 'lmi' || /\/Im1 Do/.test(t)));
+}
+const placedOnly = unzipText((await getFile(await partLink('xlsx', 'placed'))).buf);
+check('only Placed: it keeps the Province seal and the Prepared by name', !!placedOnly['xl/media/image1.jpeg'] && /<drawing r:id="rId1"\/>/.test(placedOnly['xl/worksheets/sheet1.xml'])
+  && placedOnly['xl/worksheets/sheet1.xml'].includes('JUANA DELA CRUZ') && placedOnly['xl/worksheets/sheet1.xml'].includes('LAST REFERRED'));
+check('only Placed: PDF is 1 page', pdfPages((await getFile(await partLink('pdf', 'placed'))).buf) === 1);
+const mix = await getFile(await partLink('xlsx', 'lmi, Placed'));
+check('two reports, written in any order and case: PESO\'s order (Placed, LMI), file name PESO-Reports-...', mix.status === 200
+  && JSON.stringify(sheetNames(mix.buf)) === JSON.stringify(['Placed', 'LMI']) && mix.name === 'PESO-Reports-2001-03-01-to-2001-03-31.xlsx', `${sheetNames(mix.buf)} ${mix.name}`);
+const mixPdf = (await getFile(await partLink('pdf', 'registered,vacancies'))).buf.toString('latin1');
+check('two reports PDF: Registered and Referred before Job Vacancies Solicited, no Placed or LMI',
+  mixPdf.indexOf('(JOB APPLICANTS REGISTERED AND REFERRED)') > 0 && mixPdf.indexOf('(LOCAL JOB VACANCIES UPDATES)') > mixPdf.indexOf('(JOB APPLICANTS REGISTERED AND REFERRED)')
+  && !mixPdf.includes('(JOB APPLICANTS PLACED)') && !mixPdf.includes('(LABOR MARKET INFORMATION UPDATES)'));
+const allNamed = await getFile(await partLink('xlsx', 'registered,placed,vacancies,lmi'));
+check('all four named = the same as no list (4 sheets, PESO-Reports name)', sheetNames(allNamed.buf).length === 4
+  && allNamed.name === 'PESO-Reports-2001-03-01-to-2001-03-31.xlsx');
+check('duplicate name counted once', sheetNames((await getFile(await partLink('xlsx', 'placed,placed'))).buf).length === 1);
+for (const [bad, why] of [['', 'empty'], [',', 'only commas'], ['placed,sprs', 'unknown name'], ['PLACED;LMI', 'wrong separator']]) {
+  const r = await partLink('pdf', bad);
+  check(`parts ${why} -> 400, no link`, r.status === 400 && r.data.code === 'BAD_PARTS' && !r.data.url, `${r.status} ${JSON.stringify(r.data)}`);
+}
+const twice = await call('POST', '/admin/reports/peso/link?from=2001-03-01&to=2001-03-31&format=pdf&parts=placed&parts=lmi', adminT, {});
+check('parts given twice (a list) -> 400, not 500', twice.status === 400 && twice.data.code === 'BAD_PARTS', `${twice.status}`);
+check('parts with a non-admin -> still 403', (await call('POST', '/admin/reports/peso/link?from=2001-03-01&to=2001-03-31&format=pdf&parts=placed', empT, {})).status === 403);
+const adminUser = (await conn.query("SELECT id FROM users WHERE role = 'admin' AND account_status = 'active' ORDER BY id LIMIT 1"))[0][0].id;
+const oldCode = jwt.sign({ by: adminUser, from: '2001-03-01', to: '2001-03-31', kind: 'peso', fmt: 'pdf' }, reportKey, { audience: 'report-pdf', expiresIn: 60, algorithm: 'HS256' });
+const oldFile = await fetch(`${ROOT}/api/admin/reports/file/${oldCode}`);
+check('a download code without parts (made before this option) -> all 4 reports', oldFile.status === 200 && pdfPages(Buffer.from(await oldFile.arrayBuffer())) === 4);
+const badCode = jwt.sign({ by: adminUser, from: '2001-03-01', to: '2001-03-31', kind: 'peso', fmt: 'pdf', parts: [] }, reportKey, { audience: 'report-pdf', expiresIn: 60, algorithm: 'HS256' });
+check('a download code with an empty parts list -> 400', (await fetch(`${ROOT}/api/admin/reports/file/${badCode}`)).status === 400);
+const anyNote = [];
+for (const [key] of singles) {
+  const u = unzipText((await getFile(await partLink('xlsx', key))).buf);
+  if (Object.keys(u).filter((k) => k.startsWith('xl/worksheets/sheet')).some((k) => /Note:|PESO-Link|to be written/.test(u[k]))) anyNote.push(key);
+}
+check('single-report Excel files: no extra notes', anyNote.length === 0, anyNote.join(','));
+
 // ---- Local / overseas rule (services/workLocation.js) ----
 const { workLocationKind, OVERSEAS_WORDS, words } = require(path.join(backendDir, 'services', 'workLocation.js'));
 const places = require(path.join(backendDir, 'services', 'nsrpPlaceNames.json'));

@@ -3,7 +3,9 @@
 The Reports screen (PESO Admin, phone and website) makes **PESO Misamis Oriental's own four monthly reports**,
 copied from the 2025 files PESO shared: *Job Applicants Registered and Referred*, *Job Applicants Placed*,
 *Job Vacancies Solicited* (added 2026-12-09) and *Labor Market Information (LMI)*. One **Download Excel** (one sheet
-per report, editable before printing) and one **Download PDF** (the four reports one after another). Panel comment answered: report generation with an option
+per report, editable before printing) and one **Download PDF** (the reports one after another). Under **Reports to download**, PESO Admin
+ticks which reports go in the file (all four at the start; at least one): one report alone is named, for example
+`PESO-Placed-2026-12-01-to-2026-12-31.xlsx`; two or more keep the name `PESO-Reports-...`. Panel comment answered: report generation with an option
 to export as PDF (Mr. Babia, Mr. Tanguamos); PESO asked for the Excel option.
 
 The files show only what is in PESO's format: no extra notes, footers or page numbers. A blank or N/A cell shows
