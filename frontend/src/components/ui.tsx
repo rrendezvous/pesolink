@@ -249,9 +249,11 @@ const empty = StyleSheet.create({
   },
 });
 
+// tick: shows a tick box before the label (for lists where several can be chosen); the chip keeps its width when
+// ticked or unticked. Without it the chip looks as before.
 export function Chip({
-  label, active, onPress, testID,
-}: { label: string; active?: boolean; onPress?: () => void; testID?: string }) {
+  label, active, onPress, testID, tick,
+}: { label: string; active?: boolean; onPress?: () => void; testID?: string; tick?: boolean }) {
   return (
     <TouchableOpacity
       testID={testID}
@@ -266,8 +268,14 @@ export function Chip({
         borderRadius: Radius.pill,
         marginRight: 7,
         marginBottom: 7,
+        ...(tick ? { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, paddingLeft: 10 } : null),
       }}
+      accessibilityRole={tick ? 'checkbox' : undefined}
+      aria-checked={tick ? !!active : undefined}
     >
+      {tick && (
+        <Ionicons name={active ? 'checkmark-circle' : 'ellipse-outline'} size={17} color={active ? Colors.white : Colors.grayLight} />
+      )}
       <Text
         style={{
           color: active ? Colors.white : Colors.textDark,
