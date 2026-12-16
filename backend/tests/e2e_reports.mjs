@@ -458,6 +458,17 @@ for (const [m, p] of [['PUT', '/notifications/abc/read'], ['DELETE', '/job-seeke
   check(`${m} ${p} -> 404 (not 500)`, r.status === 404, `${r.status} ${JSON.stringify(r.data)}`);
 }
 
+// A real number id is accepted: tapping one alert marks it read
+{
+  const [[maria]] = await conn.query("SELECT id FROM users WHERE email = 'maria.santos@example.com'");
+  const [ins] = await conn.query("INSERT INTO notifications (user_id, title, message) VALUES (?, 'Test alert', 'Test alert')", [maria.id]);
+  const r = await call('PUT', `/notifications/${ins.insertId}/read`, mariaT);
+  const [[row]] = await conn.query('SELECT is_read FROM notifications WHERE id = ?', [ins.insertId]);
+  check('mark one alert read -> 200 and saved as read', r.status === 200 && !!row.is_read, `${r.status} is_read=${row.is_read}`);
+  const d = await call('DELETE', '/job-seeker/skills/999999', mariaT);
+  check('remove skill with a number id is accepted -> 200', d.status === 200, `${d.status} ${JSON.stringify(d.data)}`);
+}
+
 // Values of the wrong kind (a number, true, a list ...) or odd query strings: a clear 400/401 or a normal answer,
 // never "Internal server error" and never saved as odd text
 {
